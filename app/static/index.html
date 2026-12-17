@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notovník</title>
+<meta name="theme-color" content="#2b2622">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Notovník">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main id="app"></main>
+
+<nav class="tabbar">
+  <a href="#/" data-tab="lib"><span class="ico">♫</span>Knihovna</a>
+  <a href="#/nahrat" data-tab="up"><span class="ico">＋</span>Nahrát</a>
+  <a href="#/kontrola" data-tab="rev"><span class="ico">✓</span>Ke kontrole<b class="badge" id="badge-rev" hidden></b></a>
+  <a href="#/sestava" data-tab="set"><span class="ico">☰</span>Sestava<b class="badge" id="badge-set" hidden></b></a>
+  <a href="#/stitky" data-tab="tags"><span class="ico">#</span>Štítky</a>
+</nav>
+
+<div id="viewer" hidden>
+  <div class="v-bar">
+    <button class="v-close" aria-label="Zavřít">✕</button>
+    <span class="v-title"></span>
+    <span class="v-count"></span>
+  </div>
+  <div class="v-pages"></div>
+  <div class="v-zone v-prev" aria-label="Předchozí"></div>
+  <div class="v-zone v-mid"></div>
+  <div class="v-zone v-next" aria-label="Další"></div>
+</div>
+
+<div id="login" hidden>
+  <form class="login-box">
+    <h1>♫ Notovník</h1>
+    <div class="pw"><p>Zadej heslo k domácímu serveru.</p>
+    <input type="password" name="token" autocomplete="current-password" placeholder="Heslo">
+    <button class="btn primary">Přihlásit</button></div>
+    <div class="cf" hidden><p>Přihlášení vypršelo. Obnov stránku a přihlas se znovu (Cloudflare ti pošle kód do mailu).</p>
+    <button type="button" class="btn primary" onclick="location.reload()">Obnovit</button></div>
+    <p class="err" hidden></p>
+  </form>
+</div>
+
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

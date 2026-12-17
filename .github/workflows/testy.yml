@@ -1,0 +1,40 @@
+# Sestaví Docker image (stejný jako na serveru), spustí v něm testy – včetně Tesseractu a čištění fotek –
+# a z větve main ho po úspěšných testech zveřejní v GitHub Container Registry (ghcr.io).
+name: Testy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write   # jen pro nahrání image do ghcr.io
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sestavení Docker image
+        run: docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t notovnik:test .
+
+      - name: Testy v kontejneru
+        run: |
+          docker run --rm -v "$PWD/tests:/srv/tests:ro" notovnik:test sh -c \
+            "/venv/bin/pip install -q pytest && cd /srv && /venv/bin/python -m pytest -q -p no:cacheprovider tests"
+
+      - name: Kontrola Audiverisu (OMR)
+        run: docker run --rm notovnik:test test -x /opt/audiveris/bin/Audiveris
+
+      - name: Zveřejnění image (jen main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"   # název image musí být malými písmeny
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for tag in latest "${GITHUB_SHA::7}"; do
+            docker tag notovnik:test "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done

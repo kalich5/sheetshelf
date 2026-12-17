@@ -1,0 +1,171 @@
+"""Nahrání → stránky → OCR → skladby → hledání, úpravy, export a použití výsledků AI."""
+import io
+import shutil
+
+import pymupdf as fitz
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+from app import ai
+from app.db import db
+
+from conftest import FONT, make_pdf, upload, wait_done
+
+KOLEDY = [
+    ("Tichá noc", "Tichá noc, svatá noc,\njala bol, nebe stál.\nFranz Gruber"),
+    (None, "Druhá sloka pokračuje,\nstále stejná skladba."),
+    ("Rolničky", "Kdopak vám to zvoní,\nrolničky, rolničky,\nvánoční koleda."),
+]
+SBORNIK_PDF = make_pdf(KOLEDY)
+
+
+def pieces_of(client, uid):
+    items = client.get("/api/pieces?limit=500").json()["items"]
+    # vložený font v testovacím PDF vrací mezery jako pevné mezery – pro porovnání je sjednotíme
+    return [{**p, "title": p["title"].replace("\xa0", " ")} for p in items if p["upload_id"] == uid]
+
+
+@pytest.fixture(scope="module")
+def sbornik(client):
+    uid = upload(client, "sbornik_koled.pdf", SBORNIK_PDF, tags="Na vystoupení")
+    u = wait_done(client, uid)
+    assert u["status"] == "done" and u["page_count"] == 3
+    return uid
+
+
+def test_rozdeleni_podle_nadpisu(client, sbornik):
+    ps = sorted(pieces_of(client, sbornik), key=lambda p: p["id"])
+    assert [p["title"] for p in ps] == ["Tichá noc", "Rolničky"]
+    assert [p["page_count"] for p in ps] == [2, 1]
+    for p in ps:
+        assert "Na vystoupení" in p["tags"]  # štítek zadaný při nahrání
+        assert "Koledy" in p["tags"]          # pravidlo / AI
+
+
+def test_stranky_a_original(client, sbornik):
+    p = pieces_of(client, sbornik)[0]
+    for url in (f"/files/page/{p['first_page']}.jpg", f"/files/thumb/{p['first_page']}.jpg",
+                f"/files/page/{p['first_page']}.pdf"):
+        r = client.get(url)
+        assert r.status_code == 200 and len(r.content) > 500, url
+    r = client.get(f"/api/uploads/{sbornik}/original")
+    assert r.status_code == 200 and r.content == SBORNIK_PDF  # originál beze změny (F-08)
+
+
+@pytest.mark.parametrize("q", ["kdopak vam", "KDOPAK VÁM", "rolni", "zvoni"])
+def test_hledani_bez_diakritiky(client, sbornik, q):
+    hits = client.get("/api/pieces", params={"q": q}).json()["items"]
+    assert any(h["title"] == "Rolničky" for h in hits), q
+    assert any("«" in (h["snippet"] or "") for h in hits)  # zvýrazněná shoda (K-03)
+
+
+def test_filtr_stitku(client, sbornik):
+    tags = {t["name"]: t for t in client.get("/api/tags").json()}
+    assert tags["Na vystoupení"]["count"] >= 2
+    ids = f"{tags['Na vystoupení']['id']},{tags['Koledy']['id']}"
+    items = client.get("/api/pieces", params={"tags": ids}).json()["items"]
+    assert {i["title"].replace("\xa0", " ") for i in items} >= {"Tichá noc", "Rolničky"}
+
+
+def test_rozdelit_spojit_upravit_export(client):
+    uid = upload(client, "jedna.pdf", make_pdf([("Ave Maria", "Ave Maria, gratia plena,\nDominus tecum.")] +
+                                              [(None, f"Pokračování strana {i}, text.") for i in (2, 3)]))
+    wait_done(client, uid)
+    [p] = pieces_of(client, uid)
+    detail = client.get(f"/api/pieces/{p['id']}").json()
+    pages = [pg["id"] for pg in detail["pages"]]
+    assert len(pages) == 3
+
+    assert client.post(f"/api/pieces/{p['id']}/split", json={"page_id": pages[0]}).status_code == 400
+    new = client.post(f"/api/pieces/{p['id']}/split", json={"page_id": pages[2]}).json()["new_piece"]
+    assert len(client.get(f"/api/pieces/{p['id']}").json()["pages"]) == 2
+    assert len(client.get(f"/api/pieces/{new}").json()["pages"]) == 1
+
+    merged = client.post(f"/api/pieces/{p['id']}/merge", json={"other_id": new}).json()
+    assert [pg["id"] for pg in merged["pages"]] == pages
+    assert client.get(f"/api/pieces/{new}").status_code == 404  # prázdná skladba zmizela
+
+    r = client.patch(f"/api/pieces/{p['id']}", json={"title": "Ave Maria (Schubert)", "tags": ["Svatba"]})
+    assert r.json()["user_edited"] == 1 and [t["name"] for t in r.json()["tags"]] == ["Svatba"]
+
+    assert client.post(f"/api/pages/{pages[1]}/rotate", json={"deg": 90}).status_code == 200
+    with fitz.open(stream=client.get(f"/files/page/{pages[1]}.pdf").content) as d:
+        assert d[0].rotation == 90
+
+    pdf = client.get("/api/export.pdf", params={"items": f"s{p['id']},p{pages[0]}", "name": "Svatba"})
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+    with fitz.open(stream=pdf.content) as d:
+        assert len(d) == 4  # skladba (3 strany) + jedna stránka navíc
+
+    assert client.delete(f"/api/pieces/{p['id']}").status_code == 200
+    assert client.get(f"/api/pieces/{p['id']}").status_code == 404
+
+
+def test_ai_rozdeli_skladbu_a_doplni_udaje(client):
+    """Bez nadpisů OCR vytvoří jednu skladbu; AI pozná začátek druhé skladby (Z-05, Z-06)."""
+    pdf = make_pdf([(None, "[[AI:Narodil se Kristus Pán]] první stránka textu."),
+                    (None, "pokračování první skladby, další text."),
+                    (None, "[[AI:Pásli ovce Valaši]] začátek druhé skladby.")])
+    uid = upload(client, "scan_0001.pdf", pdf)
+    wait_done(client, uid)
+    ps = sorted(pieces_of(client, uid), key=lambda p: p["id"])
+    assert [(p["title"], p["page_count"]) for p in ps] == [("Narodil se Kristus Pán", 2), ("Pásli ovce Valaši", 1)]
+    d = client.get(f"/api/pieces/{ps[0]['id']}").json()
+    assert d["composer"] == "Test Skladatel"
+    assert "Štítek co neexistuje" not in [t["name"] for t in d["tags"]]  # AI nezakládá nové štítky
+    assert any(t["name"] == "Koledy" and t["source"] in ("ai", "auto") for t in d["tags"])
+
+
+def test_ai_neprepise_rucni_upravu(client):
+    """Z-09: co uživatelka opravila ručně, AI při dalším použití výsledků nepřepíše."""
+    uid = upload(client, "scan_0002.pdf", make_pdf([(None, "[[AI:Název od AI]] nějaký text stránky.")]))
+    wait_done(client, uid)
+    [p] = pieces_of(client, uid)
+    assert p["title"] == "Název od AI"
+    client.patch(f"/api/pieces/{p['id']}", json={"title": "Můj název"})
+    with db() as con:
+        ai.apply_upload(con, uid)
+    assert client.get(f"/api/pieces/{p['id']}").json()["title"] == "Můj název"
+
+
+def test_vypadek_ai(client):
+    """Kritérium 7: chyba AI nezastaví nahrání, skladba má OCR název a stránka stav chyby."""
+    uid = upload(client, "scan_0003.pdf", make_pdf([("Večerní píseň", "[[AI:CHYBA]] text písně na stránce.")]))
+    wait_done(client, uid)
+    [p] = pieces_of(client, uid)
+    d = client.get(f"/api/pieces/{p['id']}").json()
+    assert d["title"].replace("\xa0", " ") == "Večerní píseň"
+    assert d["pages"][0]["ai_status"] == "error"
+
+
+def test_nepodporovany_soubor_preskocen(client):
+    r = client.post("/api/upload", files=[("files", ("virus.exe", b"MZ", "application/octet-stream"))])
+    assert r.status_code == 200 and r.json() == {"uploads": [], "skipped": ["virus.exe"],
+                                                 "zprava": "Nahráno souborů: 0. Přeskočeno (nepodporovaný formát): virus.exe"}
+
+
+@pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract není nainstalovaný (běží v Dockeru / CI)")
+def test_fotka_ocr(client):
+    """Fotka listu na tmavém stole → vyčištění + Tesseract najde nadpis a text (Z-02, Z-03)."""
+    page = Image.new("RGB", (1240, 1754), "white")
+    dr = ImageDraw.Draw(page)
+    big = ImageFont.truetype(FONT, 80) if FONT else ImageFont.load_default()
+    small = ImageFont.truetype(FONT, 36) if FONT else ImageFont.load_default()
+    dr.text((180, 160), "Hájej dadej", font=big, fill="black")
+    for i, line in enumerate(["Hajej dadej, andílku,", "spinkej sladce chvilku,", "maminka tu bude stát."]):
+        dr.text((160, 700 + i * 60), line, font=small, fill="black")
+    for y in range(1100, 1600, 20):  # notová osnova
+        dr.line((120, y, 1120, y), fill="black", width=3)
+    photo = Image.new("RGB", (1700, 2200), (60, 45, 35))
+    photo.paste(page.rotate(4, expand=True, fillcolor=(60, 45, 35)), (150, 150))
+    buf = io.BytesIO()
+    photo.save(buf, "JPEG", quality=90)
+
+    uid = upload(client, "IMG_0001.jpg", buf.getvalue())
+    u = wait_done(client, uid, timeout=180)
+    assert u["status"] == "done"
+    [p] = pieces_of(client, uid)
+    d = client.get(f"/api/pieces/{p['id']}").json()
+    assert d["pages"][0]["ocr_status"] == "done"
+    assert "andilku" in d["pages"][0]["ocr_text"].lower().replace("í", "i")
+    assert any(h["id"] == p["id"] for h in client.get("/api/pieces", params={"q": "spinkej"}).json()["items"])

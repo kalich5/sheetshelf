@@ -1,0 +1,45 @@
+services:
+  notovnik:
+    image: ghcr.io/kalich5/sheetshelf:latest   # hotový image z GitHub Actions (docker compose pull)
+    build: .                                  # nebo sestavit lokálně: docker compose up -d --build
+    container_name: notovnik
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data            # všechny noty, MusicXML a databáze → ZÁLOHOVAT!
+    # Port pro cloudflared běžící jinde (např. u jiné služby): tunel nasměruj na http://<IP-tohoto-VM>:8000
+    # Bez platného přihlášení přes Cloudflare Access (nebo APP_TOKEN) aplikace nic nevydá ani v domácí síti.
+    ports:
+      - "8000:8000"
+    networks: [notovnik]
+
+  # Cloudflare tunel (volitelné – pokud ho ještě nemáš spuštěný jinde):
+  #   docker compose --profile tunnel up -d
+  # a v Cloudflare Zero Trust nastav Public Hostname → http://notovnik:8000
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: notovnik-tunnel
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    networks: [notovnik]
+
+  # Lokální AI (volitelné, když nechceš Claude API):
+  #   docker compose --profile ai up -d
+  #   docker exec ollama ollama pull qwen2.5vl:7b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    profiles: ["ai"]
+    volumes:
+      - ollama:/root/.ollama
+    networks: [notovnik]
+
+networks:
+  notovnik:
+
+volumes:
+  ollama:

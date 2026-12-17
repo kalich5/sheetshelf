@@ -1,0 +1,630 @@
+'use strict';
+/* Notovník – webová aplikace (PWA) pro iPad a iPhone. Bez frameworku. */
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = $('#app');
+const rotVer = {};                         // id stránky -> verze (po otočení se obrázek načte znovu)
+const imgUrl = (id, thumb) => `/files/${thumb ? 'thumb' : 'page'}/${id}.jpg${rotVer[id] ? '?v=' + rotVer[id] : ''}`;
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' }) : '';
+const plural = (n, a, b, c) => `${n} ${n === 1 ? a : n >= 2 && n <= 4 ? b : c}`;
+
+// ------------------------------------------------------------------ API
+async function api(path, opts = {}) {
+  const o = { credentials: 'same-origin', redirect: 'manual', ...opts };
+  if (o.json !== undefined) {
+    o.body = JSON.stringify(o.json);
+    o.headers = { ...(o.headers || {}), 'Content-Type': 'application/json' };
+    delete o.json;
+  }
+  let r;
+  try { r = await fetch(path, o); }
+  catch (e) { toast('Server není dostupný – jsi online?'); throw e; }
+  // Cloudflare Access při vypršelém přihlášení přesměruje na svou přihlašovací stránku
+  if (r.status === 401 || r.type === 'opaqueredirect') { if (r.type === 'opaqueredirect') me.cloudflare = true, me.password_login = false; showLogin(); throw new Error('Nepřihlášeno'); }
+  if (!r.ok) {
+    let m = r.statusText;
+    try { m = (await r.json()).detail || m; } catch (e) { /* nic */ }
+    toast('Chyba: ' + m);
+    throw new Error(m);
+  }
+  return (r.headers.get('content-type') || '').includes('json') ? r.json() : r;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+let me = { password_login: true, cloudflare: false };
+function showLogin() {
+  const box = $('#login');
+  box.hidden = false;
+  const pw = me.password_login || !me.cloudflare;
+  $('.pw', box).hidden = !pw; $('.cf', box).hidden = pw;
+  const form = $('form', box);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: form.token.value }) });
+    if (r.ok) { box.hidden = true; route(); refreshBadges(); }
+    else { $('.err', box).hidden = false; $('.err', box).textContent = 'Špatné heslo.'; }
+  };
+}
+
+// ------------------------------------------------------------------ sestava (košík)
+const SET_KEY = 'notovnik.sestava';
+const getSet = () => JSON.parse(localStorage.getItem(SET_KEY) || '[]');
+function saveSet(items) { localStorage.setItem(SET_KEY, JSON.stringify(items)); refreshBadges(); }
+function addToSet(item) {
+  const s = getSet();
+  if (s.some(x => x.k === item.k)) { toast('Už je v sestavě'); return; }
+  s.push(item); saveSet(s); toast(`Přidáno do sestavy (${s.length})`);
+}
+
+async function refreshBadges() {
+  const n = getSet().length;
+  const bs = $('#badge-set'); bs.hidden = !n; bs.textContent = n;
+  try {
+    const st = await fetch('/api/stats', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+    if (st) { const br = $('#badge-rev'); br.hidden = !st.review; br.textContent = st.review; }
+  } catch (e) { /* offline */ }
+}
+
+// ------------------------------------------------------------------ router
+const routes = [
+  [/^#\/?$/, viewLibrary, 'lib'],
+  [/^#\/skladba\/(\d+)$/, viewPiece, 'lib'],
+  [/^#\/nahrat$/, viewUpload, 'up'],
+  [/^#\/kontrola$/, viewReview, 'rev'],
+  [/^#\/sestava$/, viewSet, 'set'],
+  [/^#\/stitky$/, viewTags, 'tags'],
+];
+let pollTimer = null;
+function route() {
+  clearTimeout(pollTimer);
+  const h = location.hash || '#/';
+  for (const [re, fn, tab] of routes) {
+    const m = h.match(re);
+    if (m) {
+      $$('.tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
+      fn(...m.slice(1)).catch(err => { if (err.message !== 'Nepřihlášeno') console.error(err); });
+      return;
+    }
+  }
+  location.hash = '#/';
+}
+window.addEventListener('hashchange', route);
+
+// ------------------------------------------------------------------ společné kousky
+let allTags = [];
+async function loadTags() { allTags = await api('/api/tags'); return allTags; }
+
+function cardHtml(p) {
+  const snip = p.snippet ? esc(p.snippet).replace(/«/g, '<mark>').replace(/»/g, '</mark>').replace(/\n/g, ' · ') : '';
+  return `<a class="card" href="#/skladba/${p.id}">
+    ${p.needs_review ? '<span class="flag">nové</span>' : ''}
+    ${p.first_page ? `<img loading="lazy" src="${imgUrl(p.first_page, true)}" alt="">` : '<img alt="">'}
+    <div class="meta"><b>${esc(p.title || 'Bez názvu')}</b>
+      <small>${esc(p.composer)}${p.composer ? ' · ' : ''}${plural(p.page_count, 'stránka', 'stránky', 'stránek')}</small>
+      ${p.tags.length ? `<div class="tags">${p.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+      ${snip ? `<div class="snip">${snip}</div>` : ''}
+    </div></a>`;
+}
+
+// ------------------------------------------------------------------ knihovna
+const lib = { q: '', tags: new Set(), review: false, items: [], total: 0 };
+
+async function viewLibrary() {
+  app.innerHTML = `
+    <div class="searchbar">
+      <input type="search" id="q" placeholder="Hledat název, skladatele, text písně…" value="${esc(lib.q)}" autocomplete="off">
+    </div>
+    <div class="chips" id="tagchips"></div>
+    <div class="row" style="justify-content:space-between;margin:4px 0 12px">
+      <small id="count"></small>
+    </div>
+    <div class="grid" id="results"></div>
+    <div class="more" id="more"></div>`;
+  let t;
+  $('#q').addEventListener('input', e => {
+    clearTimeout(t);
+    t = setTimeout(() => { lib.q = e.target.value; loadLibrary(); }, 250);
+  });
+  await loadTags();
+  renderTagChips();
+  await loadLibrary();
+}
+
+function renderTagChips() {
+  const used = allTags.filter(t => t.count > 0 || lib.tags.has(t.id)).sort((a, b) => b.count - a.count);
+  $('#tagchips').innerHTML = used.map(t =>
+    `<button class="chip ${lib.tags.has(t.id) ? 'on' : ''}" data-id="${t.id}">${esc(t.name)} <small>${t.count}</small></button>`).join('');
+  $$('#tagchips .chip').forEach(b => b.onclick = () => {
+    const id = +b.dataset.id;
+    lib.tags.has(id) ? lib.tags.delete(id) : lib.tags.add(id);
+    renderTagChips(); loadLibrary();
+  });
+}
+
+async function loadLibrary(append = false) {
+  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), limit: 60, offset: append ? lib.items.length : 0 });
+  const res = await api('/api/pieces?' + params);
+  lib.items = append ? lib.items.concat(res.items) : res.items;
+  lib.total = res.total;
+  const box = $('#results');
+  if (!box) return;
+  box.innerHTML = lib.items.map(cardHtml).join('') ||
+    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size ? 'Nic nenalezeno.' : 'Zatím tu nic není. Začni tím, že nahraješ noty. ♫'}</div>`;
+  $('#count').textContent = lib.total ? plural(lib.total, 'skladba', 'skladby', 'skladeb') : '';
+  $('#more').innerHTML = lib.items.length < lib.total ? '<button class="btn">Načíst další</button>' : '';
+  const mb = $('#more button'); if (mb) mb.onclick = () => loadLibrary(true);
+}
+
+// ------------------------------------------------------------------ detail skladby
+async function viewPiece(id) {
+  const [p] = await Promise.all([api('/api/pieces/' + id), loadTags()]);
+  const idx = p.siblings.findIndex(s => s.id === p.id);
+  const prev = idx > 0 ? p.siblings[idx - 1] : null;
+  const pageIds = p.pages.map(pg => pg.id);
+  app.innerHTML = `
+    <a class="back" href="javascript:history.back()">‹ Zpět</a>
+    <input class="title-input" id="f-title" type="text" value="${esc(p.title)}" placeholder="Název skladby">
+    <input class="composer-input" id="f-composer" type="text" value="${esc(p.composer)}" placeholder="Skladatel / autor">
+    <div class="tag-editor" id="tag-editor"></div>
+    <div class="row actions">
+      <button class="btn primary" id="a-play">▶ Hrát</button>
+      <button class="btn" id="a-set">＋ Do sestavy</button>
+      <button class="btn" id="a-pdf">🖨 Tisk / PDF</button>
+      <button class="btn" id="a-offline">⤓ Uložit do zařízení</button>
+      ${p.ai ? '<button class="btn" id="a-ai" title="AI znovu přečte stránky a doplní název, skladatele, text a štítky">🤖 Rozpoznat znovu</button>' : ''}
+      ${p.needs_review ? '<button class="btn" id="a-ok">✓ Zkontrolováno</button>' : ''}
+    </div>
+    <textarea id="f-notes" placeholder="Poznámky – tónina, obsazení, pro koho, odkud to je…">${esc(p.notes)}</textarea>
+    <details ${p.lyrics ? 'open' : ''} style="margin-top:10px"><summary>Text písně${p.lyrics ? '' : ' (zatím žádný)'}</summary>
+      <textarea id="f-lyrics" style="min-height:120px;margin-top:8px" placeholder="Text písně – doplní ho AI, nebo ho můžeš napsat/opravit sama">${esc(p.lyrics)}</textarea>
+    </details>
+    <div id="omr"></div>
+
+    <h2>Stránky (${p.pages.length})</h2>
+    <div class="pages">${p.pages.map((pg, i) => `
+      <div class="pg" data-id="${pg.id}">
+        <img loading="lazy" src="${imgUrl(pg.id, true)}" data-i="${i}" alt="Stránka ${i + 1}">
+        <div class="cap">Str. ${i + 1}${pg.source_page ? ` · v souboru ${pg.source_page}` : ''}${pg.ocr_status === 'error' ? ' · OCR selhalo' : ''}</div>
+        <div class="tools">
+          <button data-act="rot" title="Otočit">↻</button>
+          <button data-act="split" title="Odsud začíná jiná skladba" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>✂</button>
+          <button data-act="add" title="Přidat stránku do sestavy">＋</button>
+          <button data-act="del" title="Smazat stránku">🗑</button>
+        </div>
+      </div>`).join('')}
+    </div>
+
+    <div class="info">
+      ${p.upload ? `Nahráno ${fmtDate(p.upload.uploaded_at)} ze souboru <a href="/api/uploads/${p.upload.id}/original">${esc(p.upload.filename)}</a>` : ''}
+      ${p.siblings.length > 1 ? `<div style="margin-top:8px">Ze stejného souboru: ${p.siblings.map(s =>
+        s.id === p.id ? `<b>${esc(s.title || 'Bez názvu')}</b>` : `<a href="#/skladba/${s.id}">${esc(s.title || 'Bez názvu')}</a>`).join(' · ')}</div>` : ''}
+      ${prev ? `<div style="margin-top:10px"><button class="btn small" id="a-merge">⇡ Tohle patří k „${esc(prev.title || 'předchozí')}“ – spojit</button></div>` : ''}
+    </div>
+
+    <details><summary>Rozpoznaný text (OCR)</summary>
+      ${p.pages.map((pg, i) => `<p><small>Stránka ${i + 1}</small></p><pre class="ocr">${esc(pg.ocr_text || '—')}</pre>`).join('')}
+    </details>
+    <div class="row" style="margin-top:28px"><button class="btn danger" id="a-del">Smazat celou skladbu</button></div>`;
+
+  // --- ukládání polí
+  const save = async patch => { await api('/api/pieces/' + id, { method: 'PATCH', json: patch }); toast('Uloženo'); };
+  for (const [sel, key] of [['#f-title', 'title'], ['#f-composer', 'composer'], ['#f-notes', 'notes'], ['#f-lyrics', 'lyrics']]) {
+    const el = $(sel); let orig = el.value;
+    el.addEventListener('change', () => { if (el.value !== orig) { orig = el.value; save({ [key]: el.value }); } });
+  }
+
+  // --- štítky
+  let tags = p.tags.map(t => ({ name: t.name, source: t.source }));
+  const renderTags = () => {
+    const ed = $('#tag-editor');
+    ed.innerHTML = tags.map((t, i) => `<span class="chip ${t.source !== 'user' ? 'sug' : ''}" title="${t.source === 'ai' ? 'navrhla AI' : t.source === 'auto' ? 'navrženo automaticky' : ''}">${esc(t.name)}<span class="x" data-i="${i}">✕</span></span>`).join('') +
+      `<input type="text" list="taglist" placeholder="+ štítek" id="tag-in" enterkeyhint="done">
+       <datalist id="taglist">${allTags.filter(a => !tags.some(t => t.name.toLowerCase() === a.name.toLowerCase())).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist>`;
+    $$('.x', ed).forEach(x => x.onclick = () => { tags.splice(+x.dataset.i, 1); commitTags(); });
+    const inp = $('#tag-in');
+    const add = () => {
+      const v = inp.value.replace(/,/g, '').trim();
+      if (v && !tags.some(t => t.name.toLowerCase() === v.toLowerCase())) { tags.push({ name: v, source: 'user' }); commitTags(); }
+      inp.value = '';
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
+    inp.addEventListener('change', add);
+  };
+  const commitTags = async () => {
+    renderTags();
+    const r = await api('/api/pieces/' + id, { method: 'PATCH', json: { tags: tags.map(t => t.name) } });
+    tags = r.tags.map(t => ({ name: t.name, source: t.source }));
+    await loadTags(); renderTags(); $('#tag-in').focus();
+  };
+  renderTags();
+
+  // --- akce
+  $('#a-play').onclick = () => openViewer(pageIds, 0, p.title);
+  $('#a-set').onclick = () => addToSet({ k: 's' + p.id, label: p.title || 'Bez názvu', sub: plural(p.pages.length, 'stránka', 'stránky', 'stránek'), thumb: pageIds[0] });
+  $('#a-pdf').onclick = () => window.open(`/api/export.pdf?items=s${p.id}&name=${encodeURIComponent(p.title || 'noty')}`, '_blank');
+  $('#a-offline').onclick = () => saveOffline(pageIds);
+  if ($('#a-ai')) $('#a-ai').onclick = async () => {
+    if (!confirm('AI znovu přečte všechny stránky a přepíše název, skladatele a navržené štítky. Pokračovat?')) return;
+    await api(`/api/pieces/${id}/ai`, { method: 'POST' });
+    toast('Rozpoznávám… výsledek se objeví za chvíli'); renderOmr(id, p);
+  };
+  renderOmr(id, p);
+  if ($('#a-ok')) $('#a-ok').onclick = async () => { await save({ needs_review: false }); refreshBadges(); $('#a-ok').remove(); };
+  if ($('#a-merge')) $('#a-merge').onclick = async () => {
+    await api(`/api/pieces/${prev.id}/merge`, { method: 'POST', json: { other_id: p.id } });
+    toast('Spojeno'); location.replace('#/skladba/' + prev.id);
+  };
+  $('#a-del').onclick = async () => {
+    if (!confirm(`Opravdu smazat „${p.title}“ (${p.pages.length} str.)? Původní nahraný soubor zůstane uložený.`)) return;
+    await api('/api/pieces/' + id, { method: 'DELETE' }); toast('Smazáno'); refreshBadges(); history.back();
+  };
+  $$('.pg img').forEach(img => img.onclick = () => openViewer(pageIds, +img.dataset.i, p.title));
+  $$('.pg .tools button').forEach(b => b.onclick = async () => {
+    const pid = +b.closest('.pg').dataset.id;
+    const act = b.dataset.act;
+    if (act === 'rot') {
+      await api(`/api/pages/${pid}/rotate`, { method: 'POST', json: { deg: 90 } });
+      rotVer[pid] = Date.now();
+      b.closest('.pg').querySelector('img').src = imgUrl(pid, true);
+    } else if (act === 'split') {
+      if (!confirm('Od této stránky začíná jiná skladba? Stránky odsud dál se přesunou do nové skladby.')) return;
+      const r = await api(`/api/pieces/${id}/split`, { method: 'POST', json: { page_id: pid } });
+      toast('Rozděleno – pojmenuj novou skladbu'); location.hash = '#/skladba/' + r.new_piece;
+    } else if (act === 'add') {
+      const i = pageIds.indexOf(pid);
+      addToSet({ k: 'p' + pid, label: `${p.title || 'Bez názvu'} – str. ${i + 1}`, sub: '1 stránka', thumb: pid });
+    } else if (act === 'del') {
+      if (!confirm('Smazat tuto stránku?')) return;
+      await api('/api/pages/' + pid, { method: 'DELETE' });
+      if (p.pages.length === 1) { history.back(); } else { viewPiece(id); }
+    }
+  });
+}
+
+// ------------------------------------------------------------------ digitální noty (MusicXML)
+let osmdLoaded = null;
+function loadOsmd() {
+  osmdLoaded = osmdLoaded || new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = '/static/vendor/opensheetmusicdisplay.min.js';
+    sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+  return osmdLoaded;
+}
+
+async function renderOmr(id, p) {
+  const box = $('#omr');
+  if (!box || (!p.omr_enabled && !p.musicxml.length)) return;
+  const st = p.omr_status;
+  const aiBusy = p.pages.some(pg => pg.ai_status === 'pending') && p.ai;
+  let html = '<h2>Digitální noty <small>(MusicXML)</small></h2><div class="info">';
+  if (p.musicxml.length) {
+    html += `<p style="margin-top:0">Noty jsou převedené do digitální podoby. Soubor otevřeš v MuseScore, Sibeliu, Finale…
+      (přehrát, transponovat, upravit). <small>Převod je automatický – u složitých nebo ručně psaných not může obsahovat chyby.</small></p>
+      <div class="row">${p.musicxml.map(f => `
+        <button class="btn small" data-show="${esc(f)}">👁 Zobrazit${p.musicxml.length > 1 ? ' ' + esc(f) : ''}</button>
+        <a class="btn small" href="/files/omr/${id}/${encodeURIComponent(f)}" download="${esc((p.title || 'noty') + (p.musicxml.length > 1 ? '-' + f : '.mxl'))}">⤓ Stáhnout .mxl</a>`).join('')}
+        <button class="btn small" id="omr-redo">↻ Převést znovu</button></div>
+      <div id="osmd" style="margin-top:12px;background:#fff;overflow-x:auto"></div>`;
+  } else if (st === 'error') {
+    html += `Noty se nepodařilo převést. <small>${esc(p.omr_error || '')}</small>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="omr-redo">↻ Zkusit znovu</button></div>`;
+  } else if (st === 'pending' || st === 'running') {
+    html += `⏳ ${aiBusy ? 'AI čte stránky, pak se noty převedou do digitální podoby…' : st === 'running' ? 'Převádím noty do digitální podoby (může trvat i pár minut)…' : 'Čeká na převod do digitální podoby…'}`;
+  } else {
+    html += 'Převod do digitální podoby je vypnutý.';
+  }
+  box.innerHTML = html + '</div>';
+  $$('[data-show]', box).forEach(b => b.onclick = async () => {
+    const div = $('#osmd'); div.innerHTML = '<p class="muted" style="padding:10px">Vykresluji noty…</p>';
+    try {
+      await loadOsmd();
+      const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay(div, { autoResize: true, backend: 'svg', drawTitle: false, drawPartNames: false, drawCredits: false });
+      const blob = await fetch(`/files/omr/${id}/${encodeURIComponent(b.dataset.show)}`, { credentials: 'same-origin' }).then(r => r.blob());
+      div.innerHTML = '';
+      await osmd.load(blob);
+      osmd.render();
+    } catch (e) { div.innerHTML = '<p class="err" style="padding:10px">Noty se nepodařilo zobrazit.</p>'; console.error(e); }
+  });
+  if ($('#omr-redo')) $('#omr-redo').onclick = async () => {
+    await api(`/api/pieces/${id}/omr`, { method: 'POST' }); p.omr_status = 'pending'; p.musicxml = []; renderOmr(id, p);
+  };
+  // průběžně sledovat stav, dokud se převádí / rozpoznává
+  if (st === 'pending' || st === 'running' || aiBusy) {
+    pollTimer = setTimeout(async () => {
+      if (location.hash !== '#/skladba/' + id) return;
+      const fresh = await api('/api/pieces/' + id);
+      if (aiBusy && !fresh.pages.some(pg => pg.ai_status === 'pending')) { viewPiece(id); return; }  // AI doplnila údaje
+      renderOmr(id, fresh);
+    }, 5000);
+  }
+}
+
+async function saveOffline(pageIds) {
+  toast('Ukládám…');
+  let ok = 0;
+  for (const pid of pageIds) {
+    try { const r = await fetch(imgUrl(pid), { credentials: 'same-origin' }); if (r.ok) ok++; } catch (e) { /* nic */ }
+  }
+  toast(`Uloženo do zařízení: ${plural(ok, 'stránka', 'stránky', 'stránek')}`);
+}
+
+// ------------------------------------------------------------------ prohlížeč (hraní)
+const viewer = { ids: [], i: 0, title: '', lock: null };
+const vEl = $('#viewer');
+
+function twoUp() { return window.innerWidth > window.innerHeight && window.innerWidth >= 700; }
+function renderViewer() {
+  const two = twoUp() && viewer.ids.length > 1;
+  const step = two ? 2 : 1;
+  if (two && viewer.i % 2) viewer.i -= 1;           // dvojstrana vždy od liché stránky
+  const shown = viewer.ids.slice(viewer.i, viewer.i + step);
+  const box = $('.v-pages', vEl);
+  box.classList.toggle('two', two);
+  box.innerHTML = shown.map(id => `<img src="${imgUrl(id)}" alt="">`).join('');
+  $('.v-title', vEl).textContent = viewer.title;
+  const last = viewer.i + shown.length;
+  $('.v-count', vEl).textContent = shown.length > 1 ? `${viewer.i + 1}–${last} / ${viewer.ids.length}` : `${viewer.i + 1} / ${viewer.ids.length}`;
+  // přednačtení dalších stránek
+  viewer.ids.slice(last, last + step).forEach(id => { const im = new Image(); im.src = imgUrl(id); });
+}
+function vStep(dir) {
+  const step = twoUp() && viewer.ids.length > 1 ? 2 : 1;
+  const n = viewer.i + dir * step;
+  if (n < 0 || n >= viewer.ids.length) return;
+  viewer.i = n; renderViewer();
+}
+async function openViewer(ids, start, title) {
+  if (!ids.length) return;
+  Object.assign(viewer, { ids, i: start || 0, title: title || '' });
+  vEl.hidden = false; vEl.classList.remove('clean');
+  setTimeout(() => vEl.classList.add('clean'), 2000);
+  renderViewer();
+  try { if ('wakeLock' in navigator) viewer.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* nepodporováno */ }
+}
+function closeViewer() {
+  vEl.hidden = true;
+  if (viewer.lock) { viewer.lock.release().catch(() => {}); viewer.lock = null; }
+}
+$('.v-close', vEl).onclick = closeViewer;
+$('.v-prev', vEl).onclick = () => vStep(-1);
+$('.v-next', vEl).onclick = () => vStep(1);
+$('.v-mid', vEl).onclick = () => vEl.classList.toggle('clean');
+let touchX = null;
+vEl.addEventListener('touchstart', e => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+vEl.addEventListener('touchend', e => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 60) vStep(dx < 0 ? 1 : -1);
+  touchX = null;
+});
+// otáčecí pedál (AirTurn, PageFlip…) posílá klávesy šipek / PageDown / mezerník
+document.addEventListener('keydown', e => {
+  if (vEl.hidden) return;
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); vStep(1); }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); vStep(-1); }
+  else if (e.key === 'Escape') closeViewer();
+});
+window.addEventListener('resize', () => { if (!vEl.hidden) renderViewer(); });
+document.addEventListener('visibilitychange', async () => {
+  if (!vEl.hidden && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
+    try { viewer.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* nic */ }
+  }
+});
+
+// ------------------------------------------------------------------ nahrávání
+async function viewUpload() {
+  await loadTags();
+  const chosen = new Set();
+  const picked = [];                                  // vybrané soubory a fotky
+  const isImg = f => (f.type || '').startsWith('image/') || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name);
+  app.innerHTML = `
+    <h1>Nahrát noty</h1>
+    <div class="row" style="gap:12px">
+      <label class="drop" style="flex:1;min-width:150px"><div class="big">📷</div><b>Vyfotit stránku</b><br>
+        <small>Foť stránky postupně, jednu po druhé</small>
+        <input type="file" id="cam" accept="image/*" capture="environment"></label>
+      <label class="drop" style="flex:1;min-width:150px"><div class="big">📄</div><b>Vybrat soubory</b><br>
+        <small>PDF nebo fotky z Fotek či Souborů</small>
+        <input type="file" id="files" multiple accept="application/pdf,.pdf,image/*,.heic"></label>
+    </div>
+    <div class="picked" id="picked"></div>
+    <label class="opt" id="merge-opt" hidden><input type="checkbox" id="merge" checked>
+      <span><b>Spojit fotky do jednoho souboru</b><br><small>Fotky jsou stránky stejných not (pořadí jako výše).</small></span></label>
+
+    <h2>Co je v souboru?</h2>
+    <label class="opt"><input type="radio" name="split" value="auto" checked><span><b>Rozpoznat automaticky</b><br><small>Server najde nadpisy a rozdělí soubor na jednotlivé skladby.</small></span></label>
+    <label class="opt"><input type="radio" name="split" value="one"><span><b>Jedna skladba</b><br><small>Všechny stránky patří k sobě.</small></span></label>
+    <label class="opt"><input type="radio" name="split" value="each"><span><b>Každá stránka zvlášť</b><br><small>Např. sbírka jednostránkových písniček.</small></span></label>
+
+    <h2>Štítky <small>(nepovinné, server přidá další sám)</small></h2>
+    <div class="chips wrap" id="up-tags"></div>
+    <input type="text" id="up-newtag" placeholder="Jiný štítek… (Enter)" style="max-width:280px">
+
+    <div class="row" style="margin-top:22px"><button class="btn primary" id="go" disabled>Nahrát</button></div>
+    <progress id="prog" value="0" max="100" hidden style="margin-top:12px"></progress>
+    <div id="up-result"></div>
+
+    <div class="tip"><b>Fotky:</b> server je sám srovná (perspektiva, náklon), odstraní stín a přečte text.
+      Stačí fotit shora, celý list v záběru, ideálně na tmavším stole.<br><br>
+      <b>Tip pro iPhone:</b> stažené PDF (z mailu, Safari, WhatsAppu…) jde poslat rovnou přes
+      <b>Sdílet → „Do Notovníku“</b> (zkratka, viz návod).</div>`;
+  const renderChips = () => {
+    $('#up-tags').innerHTML = allTags.map(t => `<button class="chip ${chosen.has(t.name) ? 'on' : ''}" data-n="${esc(t.name)}">${esc(t.name)}</button>`).join('') +
+      [...chosen].filter(n => !allTags.some(t => t.name === n)).map(n => `<button class="chip on" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+    $$('#up-tags .chip').forEach(b => b.onclick = () => { const n = b.dataset.n; chosen.has(n) ? chosen.delete(n) : chosen.add(n); renderChips(); });
+  };
+  renderChips();
+  $('#up-newtag').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v) chosen.add(v); e.target.value = ''; renderChips(); }
+  });
+  const renderPicked = () => {
+    $('#picked').innerHTML = picked.map((f, i) => `<div class="pick">
+        ${isImg(f) ? `<img src="${f._url || (f._url = URL.createObjectURL(f))}" alt="">` : '<div class="pdf">PDF</div>'}
+        <small>${i + 1}. ${esc(f.name)}</small><button class="btn small" data-i="${i}">✕</button></div>`).join('');
+    $$('#picked button').forEach(b => b.onclick = () => { picked.splice(+b.dataset.i, 1); renderPicked(); });
+    const imgs = picked.filter(isImg).length;
+    $('#merge-opt').hidden = imgs < 2;
+    $('#go').disabled = !picked.length;
+    $('#go').textContent = picked.length ? `Nahrát (${picked.length})` : 'Nahrát';
+  };
+  const addFiles = input => {
+    [...input.files].forEach((f, i) => {
+      // fotka z fotoaparátu se jmenuje vždy "image.jpg" – přejmenovat podle pořadí
+      if (/^image\.(jpe?g|heic)$/i.test(f.name)) f = new File([f], `foto-${picked.length + 1}.${f.name.split('.').pop()}`, { type: f.type });
+      picked.push(f);
+    });
+    input.value = ''; renderPicked();
+  };
+  $('#cam').onchange = e => addFiles(e.target);
+  $('#files').onchange = e => addFiles(e.target);
+  $('#go').onclick = () => {
+    const fd = new FormData();
+    picked.forEach(f => fd.append('files', f, f.name));
+    fd.append('split', $('input[name=split]:checked').value);
+    fd.append('merge', $('#merge').checked ? 'auto' : '0');
+    fd.append('tags', [...chosen].join(','));
+    const xhr = new XMLHttpRequest();
+    const prog = $('#prog'); prog.hidden = false; $('#go').disabled = true;
+    xhr.upload.onprogress = e => { if (e.lengthComputable) prog.value = 100 * e.loaded / e.total; };
+    xhr.onload = () => {
+      prog.hidden = true;
+      if (xhr.status === 401) return showLogin();
+      if (xhr.status !== 200) { toast('Nahrání selhalo (' + xhr.status + ')'); $('#go').disabled = false; return; }
+      const r = JSON.parse(xhr.responseText);
+      $('#up-result').innerHTML = `<div class="info">✓ ${esc(r.zprava)} Server teď vše zpracuje – výsledek najdeš v <a href="#/kontrola">Ke kontrole</a>.</div>`;
+      picked.length = 0; renderPicked(); refreshBadges();
+    };
+    xhr.onerror = () => { prog.hidden = true; $('#go').disabled = false; toast('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.'); };
+    xhr.open('POST', '/api/upload');
+    xhr.send(fd);
+  };
+}
+
+// ------------------------------------------------------------------ ke kontrole
+const STATUS = { receiving: 'přijímá se', queued: 'čeká', processing: 'zpracovává se', done: 'hotovo', error: 'chyba' };
+async function viewReview() {
+  const [ups, rev, st] = await Promise.all([api('/api/uploads?limit=15'), api('/api/pieces?review=1&limit=200'), api('/api/stats')]);
+  if (location.hash !== '#/kontrola') return;
+  app.innerHTML = `
+    <h1>Ke kontrole</h1>
+    <p class="muted">Nově nahrané skladby. Zkontroluj název a štítky, případně rozděl nebo spoj stránky.</p>
+    ${rev.items.length ? `<div class="row" style="margin-bottom:12px"><button class="btn small" id="all-ok">✓ Označit vše jako zkontrolované</button></div>` : ''}
+    <div class="grid">${rev.items.map(cardHtml).join('') || '<div class="empty" style="grid-column:1/-1">Vše zkontrolováno 👍</div>'}</div>
+    <h2>Poslední nahrávání ${st.ai && st.ai_pending ? `<small>· AI ještě zpracovává ${plural(st.ai_pending, 'stránku', 'stránky', 'stránek')}</small>` : ''}</h2>
+    <div class="list">${ups.map(u => `
+      <div class="li"><div class="grow"><b>${esc(u.filename)}</b>
+        <small>${fmtDate(u.uploaded_at)} · ${u.page_count ? `${u.pages_done}/${u.page_count} str.` : ''}
+        ${u.pieces.length ? ' → ' + u.pieces.map(p => `<a href="#/skladba/${p.id}">${esc(p.title || 'Bez názvu')}</a>`).join(', ') : ''}
+        ${u.error ? `<br><span class="err">${esc(u.error)}</span>` : ''}</small></div>
+        <span class="status ${u.status}">${STATUS[u.status] || u.status}${u.status === 'done' && u.ai_pending ? ' · AI…' : ''}</span></div>`).join('') ||
+      '<div class="li muted">Zatím nic.</div>'}</div>`;
+  if ($('#all-ok')) $('#all-ok').onclick = async () => {
+    for (const p of rev.items) await api('/api/pieces/' + p.id, { method: 'PATCH', json: { needs_review: false } });
+    refreshBadges(); viewReview();
+  };
+  refreshBadges();
+  if (ups.some(u => ['queued', 'processing', 'receiving'].includes(u.status)) || st.ai_pending) {
+    pollTimer = setTimeout(() => { if (location.hash === '#/kontrola') viewReview(); }, 4000);
+  }
+}
+
+// ------------------------------------------------------------------ sestava
+async function viewSet() {
+  const items = getSet();
+  const defName = 'Sestava ' + new Date().toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
+  app.innerHTML = `
+    <h1>Sestava</h1>
+    <p class="muted">Poskládej skladby a stránky do pořadí – pak je přehraj na iPadu nebo vytiskni jako jedno PDF.</p>
+    ${items.length ? `
+      <div class="list">${items.map((it, i) => `
+        <div class="li" data-i="${i}">
+          ${it.thumb ? `<img src="${imgUrl(it.thumb, true)}" alt="">` : ''}
+          <div class="grow"><b>${i + 1}. ${esc(it.label)}</b><small>${esc(it.sub || '')}</small></div>
+          <button class="btn small" data-a="up" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn small" data-a="down" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="btn small" data-a="rm">✕</button>
+        </div>`).join('')}</div>
+      <div style="margin:16px 0"><input type="text" id="set-name" value="${esc(defName)}" style="max-width:320px"></div>
+      <div class="row">
+        <button class="btn primary" id="s-play">▶ Hrát sestavu</button>
+        <button class="btn" id="s-pdf">🖨 Tisk / PDF</button>
+        <button class="btn" id="s-off">⤓ Uložit do zařízení</button>
+        <button class="btn danger" id="s-clear">Vyprázdnit</button>
+      </div>` : '<div class="empty">Sestava je prázdná. V detailu skladby klepni na „＋ Do sestavy“.</div>'}`;
+  $$('.li[data-i] button').forEach(b => b.onclick = () => {
+    const i = +b.closest('.li').dataset.i; const s = getSet();
+    if (b.dataset.a === 'rm') s.splice(i, 1);
+    else { const j = b.dataset.a === 'up' ? i - 1 : i + 1; [s[i], s[j]] = [s[j], s[i]]; }
+    saveSet(s); viewSet();
+  });
+  if (!items.length) return;
+  const resolvePages = async () => {
+    const ids = [];
+    for (const it of getSet()) {
+      if (it.k[0] === 'p') ids.push(+it.k.slice(1));
+      else { try { const p = await api('/api/pieces/' + it.k.slice(1)); ids.push(...p.pages.map(x => x.id)); } catch (e) { /* smazaná */ } }
+    }
+    return ids;
+  };
+  $('#s-play').onclick = async () => openViewer(await resolvePages(), 0, $('#set-name').value);
+  $('#s-off').onclick = async () => saveOffline(await resolvePages());
+  $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
+  $('#s-clear').onclick = () => { if (confirm('Vyprázdnit sestavu?')) { saveSet([]); viewSet(); } };
+}
+
+// ------------------------------------------------------------------ štítky
+async function viewTags() {
+  await loadTags();
+  const cats = [...new Set(allTags.map(t => t.category || ''))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, 'cs'));
+  app.innerHTML = `
+    <h1>Štítky</h1>
+    <p class="muted">Přejmenováním štítku na už existující název se oba štítky sloučí.</p>
+    <datalist id="cats">${cats.filter(Boolean).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${cats.map(c => `<h2>${esc(c || 'Bez kategorie')}</h2><div class="list">${allTags.filter(t => (t.category || '') === c).map(t => `
+      <div class="li tagrow" data-id="${t.id}">
+        <input class="name" type="text" value="${esc(t.name)}">
+        <input class="cat" type="text" list="cats" value="${esc(t.category)}" placeholder="kategorie">
+        <a class="btn small" href="#/" data-filter="${t.id}">${t.count}×</a>
+        <button class="btn small danger" data-del>✕</button>
+      </div>`).join('')}</div>`).join('')}
+    <h2>Nový štítek</h2>
+    <div class="row"><input type="text" id="nt-name" placeholder="Název" style="max-width:220px">
+      <input type="text" id="nt-cat" list="cats" placeholder="Kategorie" style="max-width:180px">
+      <button class="btn" id="nt-add">Přidat</button></div>`;
+  $$('.tagrow').forEach(row => {
+    const id = row.dataset.id;
+    $('.name', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { name: e.target.value } }); toast('Uloženo'); viewTags(); };
+    $('.cat', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { category: e.target.value } }); toast('Uloženo'); viewTags(); };
+    $('[data-del]', row).onclick = async () => {
+      if (!confirm(`Smazat štítek „${$('.name', row).value}“? Skladby zůstanou, jen bez tohoto štítku.`)) return;
+      await api('/api/tags/' + id, { method: 'DELETE' }); viewTags();
+    };
+    $('[data-filter]', row).onclick = () => { lib.tags = new Set([+id]); lib.q = ''; };
+  });
+  $('#nt-add').onclick = async () => {
+    const name = $('#nt-name').value.trim(); if (!name) return;
+    await api('/api/tags', { method: 'POST', json: { name, category: $('#nt-cat').value } }); viewTags();
+  };
+}
+
+// ------------------------------------------------------------------ start
+(async function init() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  try {
+    me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json());
+    if (!me.authed) { showLogin(); return; }
+  } catch (e) { /* offline – zkusíme z cache */ }
+  route();
+  refreshBadges();
+})();
