@@ -14,6 +14,7 @@ def test_zaloha_zip(client):
     wait_done(client, uid)
     pid = client.get("/api/uploads").json()[0]["pieces"][0]["id"]
     client.patch(f"/api/pieces/{pid}", json={"title": 'Píseň: "A/B"', "lyrics": "Tichá noc", "tags": ["Koledy"]})
+    client.post("/api/setlists", json={"name": "Vánoce", "items": [{"k": f"s{pid}", "label": "Píseň"}]})
     from app import omr
     omr.piece_dir(pid).mkdir(parents=True, exist_ok=True)
     (omr.piece_dir(pid) / "noty.mxl").write_bytes(b"PK-mxl")  # jako by Audiveris už noty převedl
@@ -34,6 +35,7 @@ def test_zaloha_zip(client):
     # každá skladba s PDF v metadatech má soubor v ZIPu
     assert {x["pdf"] for x in meta["pieces"] if x["pdf"]} <= set(z.namelist())
     assert any(t["name"] == "Koledy" for t in meta["tags"])
+    assert [s["name"] for s in meta["setlists"]] == ["Vánoce"]
 
 
 def test_zaloha_vyzaduje_prihlaseni(client, monkeypatch):

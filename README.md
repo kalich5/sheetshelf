@@ -169,6 +169,8 @@ and in `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
 If the very same file is uploaded again while pieces from it are still in the library, it is skipped and the app says so.
 
+Set lists are put together on the device (works offline); **☁ Save to server** stores them on the server, where both iPhone and iPad can open them. Saved set lists are part of the backup ZIP.
+
 Deleting a piece moves it to the trash (link at the bottom of the Library). It can be restored for 30 days, then it is deleted for good; the original uploaded file stays on the server either way.
 
 Whatever the user edits by hand (title, tags, splitting), the AI never overwrites. The

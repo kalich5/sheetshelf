@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import ai, cfaccess, config, omr, processing
 from .tagging import norm
@@ -515,6 +515,53 @@ def page_pdf(page_id: int):
     return _page_file(processing.page_pdf(page_id))
 
 
+# ------------------------------------------------------------------ uložené sestavy (E-04)
+class SetItem(BaseModel):
+    k: str = Field(pattern=r"^[sp]\d+$")
+    label: str = Field("", max_length=300)
+    sub: str = Field("", max_length=300)
+    thumb: int | None = None
+
+
+class SetlistBody(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    items: list[SetItem] = Field(max_length=1000)
+
+
+def _setlist_out(r):
+    return {"id": r["id"], "name": r["name"], "items": json.loads(r["items"]), "updated_at": r["updated_at"]}
+
+
+@app.get("/api/setlists", dependencies=[Depends(auth)])
+def list_setlists():
+    with db() as con:
+        return [_setlist_out(r) for r in con.execute("SELECT * FROM setlists ORDER BY updated_at DESC, id DESC")]
+
+
+@app.post("/api/setlists", dependencies=[Depends(auth)])
+def create_setlist(body: SetlistBody):
+    with db() as con:
+        cur = con.execute("INSERT INTO setlists(name, items, updated_at) VALUES(?, ?, ?)",
+                          (body.name.strip(), json.dumps([i.model_dump() for i in body.items]), now()))
+        return _setlist_out(con.execute("SELECT * FROM setlists WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+
+@app.put("/api/setlists/{sid}", dependencies=[Depends(auth)])
+def update_setlist(sid: int, body: SetlistBody):
+    with db() as con:
+        if not con.execute("UPDATE setlists SET name = ?, items = ?, updated_at = ? WHERE id = ?",
+                           (body.name.strip(), json.dumps([i.model_dump() for i in body.items]), now(), sid)).rowcount:
+            raise HTTPException(404)
+        return _setlist_out(con.execute("SELECT * FROM setlists WHERE id = ?", (sid,)).fetchone())
+
+
+@app.delete("/api/setlists/{sid}", dependencies=[Depends(auth)])
+def delete_setlist(sid: int):
+    with db() as con:
+        con.execute("DELETE FROM setlists WHERE id = ?", (sid,))
+    return {"ok": True}
+
+
 # ------------------------------------------------------------------ export / tisk
 @app.get("/api/export.pdf", dependencies=[Depends(auth)])
 def export(items: str, name: str = "noty"):
@@ -576,12 +623,13 @@ def backup():
             p["pdf"] = f"skladby/{name}.pdf" if p["page_ids"] else ""
             p["musicxml"] = [f"musicxml/{name}/{f}" for f in omr.files(p["id"])]
         tags = [dict(r) for r in con.execute("SELECT name, category FROM tags ORDER BY category, name")]
+        setlists = [_setlist_out(r) for r in con.execute("SELECT * FROM setlists ORDER BY id")]
 
     def stream():
         pipe = _Pipe()
         with zipfile.ZipFile(pipe, "w", zipfile.ZIP_STORED) as z:  # PDF i .mxl už jsou komprimované
             meta = {"exported_at": now(), "pieces": [{k: v for k, v in p.items() if k != "page_ids"} for p in pieces],
-                    "tags": tags}
+                    "tags": tags, "setlists": setlists}
             z.writestr("knihovna.json", json.dumps(meta, ensure_ascii=False, indent=1), zipfile.ZIP_DEFLATED)
             yield pipe.take()
             for p in pieces:

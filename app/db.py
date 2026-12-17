@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS piece_tags(
   source TEXT DEFAULT 'user',            -- user | auto | ai
   PRIMARY KEY(piece_id, tag_id)
 );
+CREATE TABLE IF NOT EXISTS setlists(      -- uložené sestavy (E-04), sdílené mezi zařízeními
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',      -- JSON [{k: 's12'|'p34', label, sub, thumb}]
+  updated_at TEXT NOT NULL
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
   piece_id UNINDEXED, page_id UNINDEXED, content,
   tokenize='unicode61 remove_diacritics 2'

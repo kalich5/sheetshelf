@@ -59,6 +59,8 @@ function showLogin() {
 // ------------------------------------------------------------------ sestava (košík)
 const SET_KEY = 'notovnik.sestava';
 const getSet = () => JSON.parse(localStorage.getItem(SET_KEY) || '[]');
+// rozpracovaná sestava je v zařízení (funguje offline); id/název = odkud byla otevřena ze serveru (E-04)
+const SET_ID_KEY = 'notovnik.sestava.id', SET_NAME_KEY = 'notovnik.sestava.nazev';
 function saveSet(items) { localStorage.setItem(SET_KEY, JSON.stringify(items)); refreshBadges(); }
 function addToSet(item) {
   const s = getSet();
@@ -558,7 +560,7 @@ async function viewReview() {
 // ------------------------------------------------------------------ sestava
 async function viewSet() {
   const items = getSet();
-  const defName = t('Sestava') + ' ' + new Date().toLocaleDateString(LOCALE, { day: 'numeric', month: 'numeric' });
+  const defName = localStorage.getItem(SET_NAME_KEY) || t('Sestava') + ' ' + new Date().toLocaleDateString(LOCALE, { day: 'numeric', month: 'numeric' });
   app.innerHTML = `
     <h1>${t('Sestava')}</h1>
     <p class="muted">${t('Poskládej skladby a stránky do pořadí – pak je přehraj na iPadu nebo vytiskni jako jedno PDF.')}</p>
@@ -575,9 +577,12 @@ async function viewSet() {
       <div class="row">
         <button class="btn primary" id="s-play">▶ ${t('Hrát sestavu')}</button>
         <button class="btn" id="s-pdf">🖨 ${t('Tisk / PDF')}</button>
+        <button class="btn" id="s-save">☁ ${t('Uložit na server')}</button>
         <button class="btn" id="s-off">⤓ ${t('Uložit do zařízení')}</button>
         <button class="btn danger" id="s-clear">${t('Vyprázdnit')}</button>
-      </div>` : `<div class="empty">${t('Sestava je prázdná. V detailu skladby klepni na „＋ Do sestavy“.')}</div>`}`;
+      </div>` : `<div class="empty">${t('Sestava je prázdná. V detailu skladby klepni na „＋ Do sestavy“.')}</div>`}
+    <div id="saved-sets"></div>`;
+  loadSavedSets();
   $$('.li[data-i] button').forEach(b => b.onclick = () => {
     const i = +b.closest('.li').dataset.i; const s = getSet();
     if (b.dataset.a === 'rm') s.splice(i, 1);
@@ -596,7 +601,53 @@ async function viewSet() {
   $('#s-play').onclick = async () => openViewer(await resolvePages(), 0, $('#set-name').value);
   $('#s-off').onclick = async () => saveOffline(await resolvePages());
   $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
-  $('#s-clear').onclick = () => { if (confirm(t('Vyprázdnit sestavu?'))) { saveSet([]); viewSet(); } };
+  $('#set-name').onchange = () => localStorage.setItem(SET_NAME_KEY, $('#set-name').value);
+  $('#s-save').onclick = async () => {
+    const id = localStorage.getItem(SET_ID_KEY);
+    const json = { name: $('#set-name').value.trim() || defName, items: getSet() };
+    let r;
+    try { r = await api('/api/setlists' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', json }); }
+    catch (e) {
+      if (!id) throw e;
+      r = await api('/api/setlists', { method: 'POST', json });  // mezitím smazaná na jiném zařízení
+    }
+    localStorage.setItem(SET_ID_KEY, r.id); localStorage.setItem(SET_NAME_KEY, r.name);
+    toast(t('Sestava uložena na server')); loadSavedSets();
+  };
+  $('#s-clear').onclick = () => {
+    if (!confirm(t('Vyprázdnit sestavu?'))) return;
+    localStorage.removeItem(SET_ID_KEY); localStorage.removeItem(SET_NAME_KEY); saveSet([]); viewSet();
+  };
+}
+
+async function loadSavedSets() {
+  let sets;
+  try { sets = await api('/api/setlists'); } catch (e) { return; }  // offline: jen rozpracovaná sestava
+  const box = $('#saved-sets');
+  if (!box || !sets.length) { if (box) box.innerHTML = ''; return; }
+  const cur = localStorage.getItem(SET_ID_KEY);
+  box.innerHTML = `<h2>${t('Uložené sestavy')}</h2>
+    <p class="muted">${t('Jsou na serveru – stejné na iPhonu i iPadu.')}</p>
+    <div class="list">${sets.map(s => `
+      <div class="li" data-sid="${s.id}">
+        <div class="grow"><b>${esc(s.name)}${String(s.id) === cur ? ` · <span class="muted">${t('otevřená')}</span>` : ''}</b>
+          <small>${t('položek: {n}', { n: s.items.length })} · ${fmtDate(s.updated_at)}</small></div>
+        <button class="btn small" data-a="open">${t('Otevřít')}</button>
+        <button class="btn small danger" data-a="del" title="${t('Smazat sestavu')}">✕</button>
+      </div>`).join('')}</div>`;
+  $$('.li[data-sid] button', box).forEach(b => b.onclick = async () => {
+    const s = sets.find(x => String(x.id) === b.closest('.li').dataset.sid);
+    if (b.dataset.a === 'open') {
+      if (getSet().length && String(s.id) !== cur && !confirm(t('Nahradit rozpracovanou sestavu sestavou „{name}“?', { name: s.name }))) return;
+      localStorage.setItem(SET_ID_KEY, s.id); localStorage.setItem(SET_NAME_KEY, s.name);
+      saveSet(s.items); viewSet();
+    } else {
+      if (!confirm(t('Smazat uloženou sestavu „{name}“?', { name: s.name }))) return;
+      await api('/api/setlists/' + s.id, { method: 'DELETE' });
+      if (String(s.id) === cur) localStorage.removeItem(SET_ID_KEY);
+      viewSet();
+    }
+  });
 }
 
 // ------------------------------------------------------------------ koš (D-08)

@@ -254,3 +254,18 @@ def test_kos_po_30_dnech_a_vysypani(client):
     assert client.delete("/api/trash").status_code == 200
     assert client.get(f"/api/pieces/{new}").status_code == 404 and client.get("/api/stats").json()["trash"] == 0
     assert main.TRASH_DAYS == 30
+
+
+def test_sestavy_na_serveru(client):
+    """E-04: uložené sestavy – vytvořit, přepsat, seznam, smazat; neplatná položka se odmítne."""
+    items = [{"k": "s1", "label": "Tichá noc", "sub": "2 stránky", "thumb": 1}, {"k": "p7", "label": "Strana 3"}]
+    s = client.post("/api/setlists", json={"name": "Půlnoční", "items": items}).json()
+    assert s["name"] == "Půlnoční" and s["items"][0] == items[0] and s["items"][1]["k"] == "p7"
+    s2 = client.put(f"/api/setlists/{s['id']}", json={"name": "Půlnoční 2026", "items": items[:1]}).json()
+    assert s2["id"] == s["id"] and len(s2["items"]) == 1
+    assert [x["name"] for x in client.get("/api/setlists").json()] == ["Půlnoční 2026"]
+    assert client.post("/api/setlists", json={"name": "x", "items": [{"k": "drop table"}]}).status_code == 422
+    assert client.post("/api/setlists", json={"name": "", "items": []}).status_code == 422
+    assert client.put("/api/setlists/9999", json={"name": "x", "items": []}).status_code == 404
+    client.delete(f"/api/setlists/{s['id']}")
+    assert client.get("/api/setlists").json() == []

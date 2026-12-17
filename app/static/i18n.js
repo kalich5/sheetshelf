@@ -168,6 +168,17 @@ const EN = {
   "Přidat": "Add",
   "Smazat štítek „{name}“? Skladby zůstanou, jen bez tohoto štítku.": "Delete the tag “{name}”? The pieces stay, just without this tag.",
 
+  "Uložit na server": "Save to server",
+  "Sestava uložena na server": "Set list saved to the server",
+  "Uložené sestavy": "Saved set lists",
+  "Jsou na serveru – stejné na iPhonu i iPadu.": "They live on the server – the same on iPhone and iPad.",
+  "otevřená": "open",
+  "položek: {n}": "items: {n}",
+  "Otevřít": "Open",
+  "Smazat sestavu": "Delete set list",
+  "Nahradit rozpracovanou sestavu sestavou „{name}“?": "Replace the current set list with “{name}”?",
+  "Smazat uloženou sestavu „{name}“?": "Delete the saved set list “{name}”?",
+
   "Koš": "Trash",
   "Koš ({n})": "Trash ({n})",
   "Smazané skladby tu zůstanou 30 dní, pak se smažou natrvalo. Původní nahrané soubory zůstávají na serveru.": "Deleted pieces stay here for 30 days, then they are deleted for good. The original uploaded files stay on the server.",
