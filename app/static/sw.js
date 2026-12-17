@@ -1,5 +1,5 @@
 // Service worker: aplikace funguje i bez připojení u not, které už byly otevřené / uložené offline.
-const SHELL = 'notovnik-shell-v3';
+const SHELL = 'notovnik-shell-v4';
 const FILES = 'notovnik-files-v1';
 const API = 'notovnik-api-v1';
 const SHELL_URLS = ['/', '/static/i18n.js', '/static/app.js', '/static/style.css', '/manifest.webmanifest',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/files/') && url.pathname.endsWith('.jpg')) {
     e.respondWith(cacheFirst(e.request, FILES));
-  } else if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/export')) {
+  } else if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/export') && url.pathname !== '/api/backup.zip') {
     e.respondWith(networkFirst(e.request, API));
   } else if (url.pathname === '/' || url.pathname.startsWith('/static/') || url.pathname === '/manifest.webmanifest') {
     e.respondWith(networkFirst(e.request, SHELL));

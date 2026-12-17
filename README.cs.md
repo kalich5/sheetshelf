@@ -45,6 +45,10 @@ docker compose logs -f         # kontrola
 Aplikace poslouchá na portu **8000**. Data jsou v `./data` → **tuhle složku zálohuj**
 (noty, originály, MusicXML i databáze).
 
+Navíc tlačítko **⤓ Záloha celé knihovny (ZIP)** dole v Knihovně stáhne kopii, kterou otevřeš i bez aplikace:
+PDF každé skladby, její MusicXML a `knihovna.json` s názvy, skladateli, štítky, poznámkami a texty písní.
+Nejsou v ní původní nahrané soubory ani databáze, takže zálohu složky `./data` nenahrazuje.
+
 Aktualizace: `git pull && docker compose pull && docker compose up -d`. Databáze se převede sama.
 
 Image se sestaví a otestuje při každém pushi do `main` (záložka *Actions*) a zveřejní jako

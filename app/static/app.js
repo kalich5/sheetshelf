@@ -129,7 +129,9 @@ async function viewLibrary() {
       <small id="count"></small>
     </div>
     <div class="grid" id="results"></div>
-    <div class="more" id="more"></div>`;
+    <div class="more" id="more"></div>
+    <div class="more"><a class="btn small" href="/api/backup.zip" download
+      title="${t('PDF všech skladeb, MusicXML a seznam s názvy, štítky a texty')}">⤓ ${t('Záloha celé knihovny (ZIP)')}</a></div>`;
   let timer;
   $('#q').addEventListener('input', e => {
     clearTimeout(timer);

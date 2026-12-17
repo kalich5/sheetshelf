@@ -5,11 +5,13 @@ import logging
 import re
 import shutil
 import unicodedata
+import zipfile
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -457,6 +459,67 @@ def export(items: str, name: str = "noty"):
     fname = (name.strip() or "noty") + ".pdf"
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fname)}"})
+
+
+class _Pipe:
+    """Nepřetáčitelný výstup pro zipfile – ZIP se posílá průběžně, ne až celý hotový."""
+    def __init__(self):
+        self.buf = bytearray()
+
+    def write(self, b):
+        self.buf += b
+        return len(b)
+
+    def flush(self):
+        pass
+
+    def take(self):
+        b = bytes(self.buf)
+        self.buf.clear()
+        return b
+
+
+def _zip_name(pid, title):
+    return f"{pid:04d} " + (re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", title).strip(" .") or "bez_nazvu")[:80]
+
+
+@app.get("/api/backup.zip", dependencies=[Depends(auth)])
+def backup():
+    """Záloha celé knihovny: PDF každé skladby, MusicXML a knihovna.json s metadaty (E-05)."""
+    with db() as con:
+        pieces = [dict(r) for r in con.execute(
+            "SELECT id, title, composer, notes, lyrics, created_at, upload_id FROM pieces ORDER BY id")]
+        for p in pieces:
+            p["tags"] = [r[0] for r in con.execute(
+                "SELECT t.name FROM tags t JOIN piece_tags pt ON pt.tag_id = t.id WHERE pt.piece_id = ? ORDER BY t.name",
+                (p["id"],))]
+            p["page_ids"] = [r[0] for r in con.execute(
+                "SELECT id FROM pages WHERE piece_id = ? ORDER BY position", (p["id"],))]
+            up = con.execute("SELECT filename, uploaded_at FROM uploads WHERE id = ?", (p.pop("upload_id"),)).fetchone()
+            p["source_file"], p["uploaded_at"] = (up["filename"], up["uploaded_at"]) if up else ("", "")
+            name = _zip_name(p["id"], p["title"])
+            p["pdf"] = f"skladby/{name}.pdf" if p["page_ids"] else ""
+            p["musicxml"] = [f"musicxml/{name}/{f}" for f in omr.files(p["id"])]
+        tags = [dict(r) for r in con.execute("SELECT name, category FROM tags ORDER BY category, name")]
+
+    def stream():
+        pipe = _Pipe()
+        with zipfile.ZipFile(pipe, "w", zipfile.ZIP_STORED) as z:  # PDF i .mxl už jsou komprimované
+            meta = {"exported_at": now(), "pieces": [{k: v for k, v in p.items() if k != "page_ids"} for p in pieces],
+                    "tags": tags}
+            z.writestr("knihovna.json", json.dumps(meta, ensure_ascii=False, indent=1), zipfile.ZIP_DEFLATED)
+            yield pipe.take()
+            for p in pieces:
+                if p["pdf"]:
+                    z.writestr(p["pdf"], processing.build_export(p["page_ids"]))
+                for arc in p["musicxml"]:
+                    z.write(omr.piece_dir(p["id"]) / arc.rsplit("/", 1)[1], arc)
+                yield pipe.take()
+        yield pipe.take()
+
+    fname = f"notovnik-zaloha-{date.today().isoformat()}.zip"
+    return StreamingResponse(stream(), media_type="application/zip",
+                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fname)}"})
 
 
 # ------------------------------------------------------------------ štítky

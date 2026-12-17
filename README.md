@@ -51,6 +51,10 @@ docker compose logs -f         # check
 The app listens on port **8000**. Data is in `./data` → **back up this folder**
 (scores, originals, MusicXML and the database).
 
+In addition, **⤓ Back up the whole library (ZIP)** at the bottom of the Library downloads a copy you can open
+without the app: a PDF of every piece, its MusicXML and `knihovna.json` with titles, composers, tags, notes and lyrics.
+It does not contain the original uploads or the database, so it is not a replacement for backing up `./data`.
+
 Updating: `git pull && docker compose pull && docker compose up -d`. The database migrates itself.
 
 The image is built and tested on every push to `main` (the *Actions* tab) and published as

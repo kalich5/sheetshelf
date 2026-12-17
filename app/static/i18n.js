@@ -42,6 +42,8 @@ const EN = {
   "Nic nenalezeno.": "Nothing found.",
   "Zatím tu nic není. Začni tím, že nahraješ noty. ♫": "Nothing here yet. Start by uploading some music. ♫",
   "Načíst další": "Load more",
+  "Záloha celé knihovny (ZIP)": "Back up the whole library (ZIP)",
+  "PDF všech skladeb, MusicXML a seznam s názvy, štítky a texty": "PDFs of all pieces, MusicXML and a list with titles, tags and lyrics",
 
   "Zpět": "Back",
   "Název skladby": "Title",

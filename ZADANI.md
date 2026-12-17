@@ -172,7 +172,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | E-02 | Export do **jednoho PDF** (skladba / sestava) – tisk přes AirPrint, uložit do Souborů, sdílet | M | ✅ |
 | E-03 | Export zachová kvalitu originálu (u PDF vektor, ne rastrový obrázek, pokud to jde) | S | 🟡 |
 | E-04 | Sestava se pamatuje v zařízení; uložené sestavy na serveru (víc sestav, sdílené mezi iPhonem a iPadem) | S | 🟡 (jen v zařízení) |
-| E-05 | Export celé knihovny (záloha ZIP s PDF a metadaty JSON) | C | ⬜ |
+| E-05 | Export celé knihovny (záloha ZIP s PDF a metadaty JSON) | C | ✅ (`/api/backup.zip`, tlačítko dole v Knihovně) |
 | E-06 | Tisk na domácí tiskárnu i mimo AirPrint (ze serveru přes CUPS) – jen pokud tiskárna AirPrint neumí | C | ✅ není potřeba (Epson WF-7840 umí AirPrint) |
 
 ---
@@ -397,7 +397,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M4 – Bezpečnost a nasazení** | Cloudflare Tunnel + Access JWT, service token, README pro správce | ✅ (neověřeno na reálném Cloudflare) |
 | **M5 – Digitální noty** | Audiveris → MusicXML, zobrazení a stažení | ✅ |
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
-| **M7 – Pohodlí** | offline skladby na iPadu (H-07), sestavy na serveru (E-04), řazení (K-07), duplicity (F-09), záloha (E-05), koš (D-08) | ⬜ |
+| **M7 – Pohodlí** | offline skladby na iPadu (H-07), sestavy na serveru (E-04), řazení (K-07), duplicity (F-09), záloha (E-05) ✅, koš (D-08) | 🟡 |
 | **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09), přesun stránek (D-07), filtry tónina/obsazení (K-09) | ⬜ |
 | **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka (`CONTENT_LANG`) ✅, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | ✅ (anglický AI prompt neověřen proti skutečnému API) |
 
