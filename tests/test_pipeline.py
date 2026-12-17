@@ -269,3 +269,26 @@ def test_sestavy_na_serveru(client):
     assert client.put("/api/setlists/9999", json={"name": "x", "items": []}).status_code == 404
     client.delete(f"/api/setlists/{s['id']}")
     assert client.get("/api/setlists").json() == []
+
+
+def test_presun_stranky(client):
+    """D-07: změna pořadí ve skladbě, přesun do jiné skladby, prázdná skladba zmizí."""
+    uid = upload(client, "presun.pdf", make_pdf([("Prvni", "a"), (None, "b"), (None, "c")]), split="one")
+    wait_done(client, uid)
+    src = pieces_of(client, uid)[0]["id"]
+    uid2 = upload(client, "cil.pdf", make_pdf([("Cil", "x")]), split="one")
+    wait_done(client, uid2)
+    dst = pieces_of(client, uid2)[0]["id"]
+    pages = lambda pid: [pg["id"] for pg in client.get(f"/api/pieces/{pid}").json()["pages"]]
+    a, b, c = pages(src)
+    assert client.post(f"/api/pages/{c}/move", json={"piece_id": src, "position": 0}).json()["source_exists"]
+    assert pages(src) == [c, a, b]
+    client.post(f"/api/pages/{c}/move", json={"piece_id": src, "position": 99})
+    assert pages(src) == [a, b, c]
+    r = client.post(f"/api/pages/{b}/move", json={"piece_id": dst}).json()
+    assert r["source_exists"] and pages(src) == [a, c] and pages(dst)[-1] == b
+    client.post(f"/api/pages/{a}/move", json={"piece_id": dst, "position": 0})
+    assert not client.post(f"/api/pages/{c}/move", json={"piece_id": dst}).json()["source_exists"]
+    assert client.get(f"/api/pieces/{src}").status_code == 404
+    assert pages(dst)[0] == a and pages(dst)[-2:] == [b, c]
+    assert client.post("/api/pages/999999/move", json={"piece_id": dst}).status_code == 404

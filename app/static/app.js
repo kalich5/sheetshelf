@@ -219,11 +219,13 @@ async function viewPiece(id) {
         <div class="tools">
           <button data-act="rot" title="${t('Otočit')}">↻</button>
           <button data-act="split" title="${t('Odsud začíná jiná skladba')}" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>✂</button>
+          <button data-act="move" title="${t('Přesunout stránku')}">⇄</button>
           <button data-act="add" title="${t('Přidat stránku do sestavy')}">＋</button>
           <button data-act="del" title="${t('Smazat stránku')}">🗑</button>
         </div>
       </div>`).join('')}
     </div>
+    <div class="info" id="move-panel" hidden></div>
 
     <div class="info">
       ${p.upload ? `${t('Nahráno {date} ze souboru', { date: fmtDate(p.upload.uploaded_at) })} <a href="/api/uploads/${p.upload.id}/original">${esc(p.upload.filename)}</a>` : ''}
@@ -302,6 +304,8 @@ async function viewPiece(id) {
       if (!confirm(t('Od této stránky začíná jiná skladba? Stránky odsud dál se přesunou do nové skladby.'))) return;
       const r = await api(`/api/pieces/${id}/split`, { method: 'POST', json: { page_id: pid } });
       toast(t('Rozděleno – pojmenuj novou skladbu')); location.hash = '#/skladba/' + r.new_piece;
+    } else if (act === 'move') {
+      movePanel(pid);
     } else if (act === 'add') {
       const i = pageIds.indexOf(pid);
       addToSet({ k: 'p' + pid, label: `${p.title || t('Bez názvu')} – ${t('str.')} ${i + 1}`, sub: plural(1, 'stránka', 'stránky', 'stránek'), thumb: pid });
@@ -380,6 +384,47 @@ const setOffline = off => localStorage.setItem(OFF_KEY, JSON.stringify(off));
 
 // pieces: [{id, title, pages}] (id chybí u samostatné stránky ze sestavy);
 // auto = naposledy hraná: bez hlášek a drží se jen OFF_AUTO_MAX nejnovějších
+// přesun stránky (D-07): pořadí ve skladbě nebo do jiné skladby (na konec)
+function movePanel(pid) {
+  const id = +location.hash.split('/').pop();
+  const ids = $$('.pages .pg').map(el => +el.dataset.id), i = ids.indexOf(pid);
+  const panel = $('#move-panel');
+  const move = (piece_id, position) => api(`/api/pages/${pid}/move`, { method: 'POST', json: { piece_id, position } });
+  panel.hidden = false;
+  panel.innerHTML = `<b>${t('Přesunout stránku {n}', { n: i + 1 })}</b>
+    <div class="row" style="margin:8px 0">
+      <button class="btn small" data-to="${i - 1}" ${i === 0 ? 'disabled' : ''}>← ${t('Dřív')}</button>
+      <button class="btn small" data-to="${i + 1}" ${i === ids.length - 1 ? 'disabled' : ''}>${t('Později')} →</button>
+      <button class="btn small" id="mv-cancel">${t('Zavřít')}</button>
+    </div>
+    <input type="search" id="mv-q" placeholder="${t('Do jiné skladby – hledej název…')}" autocomplete="off">
+    <div class="list" id="mv-res"></div>`;
+  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $$('[data-to]', panel).forEach(b => b.onclick = async () => { await move(id, +b.dataset.to); viewPiece(id); });
+  $('#mv-cancel').onclick = () => { panel.hidden = true; };
+  let timer;
+  $('#mv-q').oninput = e => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = e.target.value.trim();
+      const res = q ? (await api('/api/pieces?limit=8&q=' + encodeURIComponent(q))).items.filter(x => x.id !== id) : [];
+      $('#mv-res').innerHTML = res.map(x => `
+        <div class="li" data-target="${x.id}" style="cursor:pointer">
+          ${x.first_page ? `<img src="${imgUrl(x.first_page, true)}" alt="">` : ''}
+          <div class="grow"><b>${esc(x.title || t('Bez názvu'))}</b><small>${esc(x.composer || '')} ${plural(x.page_count, 'stránka', 'stránky', 'stránek')}</small></div>
+          <span>→</span>
+        </div>`).join('') || (q ? `<div class="li muted">${t('Nic nenalezeno.')}</div>` : '');
+      $$('[data-target]', panel).forEach(r => r.onclick = async () => {
+        const target = +r.dataset.target, title = r.querySelector('b').textContent;
+        if (!confirm(t('Přesunout stránku {n} na konec skladby „{title}“?', { n: i + 1, title }))) return;
+        const out = await move(target, null);
+        toast(t('Stránka přesunuta'));
+        if (out.source_exists) viewPiece(id); else location.hash = '#/skladba/' + target;
+      });
+    }, 250);
+  };
+}
+
 async function saveOffline(pieces, auto = false) {
   if (!('caches' in window) || (auto && !navigator.onLine)) return;
   if (!auto) toast(t('Ukládám…'));

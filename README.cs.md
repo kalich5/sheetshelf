@@ -18,7 +18,7 @@ Jazyk obsahu (výchozí štítky, automatické štítky, odpovědi AI) se nastav
 |---|---|
 | **Nahrávání** | PDF, fotky (i víc stránek najednou), sdílení z iPhonu přes zkratku „Do Notovníku“ |
 | **Fotky not** | samo najde list, srovná perspektivu a náklon (podle notových osnov), odstraní stín, vybělí papír |
-| **Rozsekání** | každá stránka se ukládá zvlášť, stránky se seskupí do skladeb (podle nadpisů / AI), dá se ručně rozdělit a spojit |
+| **Rozsekání** | každá stránka se ukládá zvlášť, stránky se seskupí do skladeb (podle nadpisů / AI), dá se ručně rozdělit, spojit, přeskládat a přesunout do jiné skladby |
 | **OCR** | přečte název, skladatele, text písně (čeština, angličtina, němčina); do PDF přidá neviditelnou textovou vrstvu |
 | **AI rozpoznání** | podívá se na stránku: název, skladatel, druh (koleda, lidová, klasika…), obsazení, tónina, takt, přepis textu písně, štítky |
 | **Digitální noty** | převod not do **MusicXML** (Audiveris), zobrazení přímo v aplikaci, stažení do MuseScore / Sibelia / Finale |

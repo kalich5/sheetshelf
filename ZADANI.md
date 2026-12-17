@@ -147,7 +147,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | D-04 | Zobrazení rozpoznaného OCR textu | S | ✅ |
 | D-05 | Digitální noty: zobrazit v prohlížeči, stáhnout `.mxl`, převést znovu | S | ✅ |
 | D-06 | Smazání celé skladby (s potvrzením) | M | ✅ |
-| D-07 | Přesun stránky do jiné skladby | C | ⬜ |
+| D-07 | Přesun stránky do jiné skladby | C | ✅ (⇄ u stránky: dřív/později nebo hledání cílové skladby, na její konec) |
 | D-08 | Historie změn / koš (obnovení smazaného do 30 dnů) | C | 🟡 (koš ✅: smazaná skladba jde 30 dní vrátit, pak se smaže sama; historie úprav ⬜) |
 
 ### 4.5 Hraní z iPadu
@@ -398,7 +398,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M5 – Digitální noty** | Audiveris → MusicXML, zobrazení a stažení | ✅ |
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
 | **M7 – Pohodlí** | offline skladby na iPadu (H-07) ✅, sestavy na serveru (E-04) ✅, řazení (K-07) ✅, duplicity (F-09) 🟡, záloha (E-05) ✅, koš (D-08) ✅ | 🟡 |
-| **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09) ✅, přesun stránek (D-07), filtry tónina/obsazení (K-09) | ⬜ |
+| **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09) ✅, přesun stránek (D-07) ✅, filtry tónina/obsazení (K-09) | ⬜ |
 | **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka (`CONTENT_LANG`) ✅, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | ✅ (anglický AI prompt neověřen proti skutečnému API) |
 
 ---

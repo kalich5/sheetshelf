@@ -22,7 +22,7 @@ and is reachable from outside only through a Cloudflare tunnel with sign-in.
 |---|---|
 | **Upload** | PDFs, photos (several pages at once), sharing from the iPhone via a Shortcut |
 | **Photos of sheet music** | finds the page, corrects perspective and skew (using the staff lines), removes shadows, whitens the paper |
-| **Splitting** | every page is stored separately; pages are grouped into pieces (by headings / AI) and can be split and merged by hand |
+| **Splitting** | every page is stored separately; pages are grouped into pieces (by headings / AI) and can be split, merged, reordered and moved to another piece by hand |
 | **OCR** | reads title, composer and lyrics (Czech, English, German by default); adds an invisible text layer to the PDF |
 | **AI recognition** | looks at each page: title, composer, genre, instrumentation, key, time signature, lyrics transcript, tags |
 | **Digital scores** | converts music to **MusicXML** (Audiveris), shows it in the app, download for MuseScore / Sibelius / Finale |

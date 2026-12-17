@@ -430,6 +430,39 @@ def merge_piece(pid: int, body: MergeBody):
 
 
 # ------------------------------------------------------------------ stránky
+class MoveBody(BaseModel):
+    piece_id: int
+    position: int | None = None           # pořadí v cílové skladbě (od 0); None = na konec
+
+
+@app.post("/api/pages/{page_id}/move", dependencies=[Depends(auth)])
+def move_page(page_id: int, body: MoveBody):
+    """D-07: změna pořadí stránky ve skladbě nebo přesun do jiné skladby."""
+    with db() as con:
+        pg = con.execute("SELECT id, piece_id FROM pages WHERE id = ?", (page_id,)).fetchone()
+        if not pg:
+            raise HTTPException(404, "Stránka neexistuje")
+        if _piece_or_404(con, body.piece_id)["deleted_at"]:
+            raise HTTPException(400, "Skladba je v koši")
+        src, dst = pg["piece_id"], body.piece_id
+        order = [r[0] for r in con.execute(
+            "SELECT id FROM pages WHERE piece_id = ? AND id != ? ORDER BY position, id", (dst, page_id))]
+        pos = len(order) if body.position is None else max(0, min(body.position, len(order)))
+        order.insert(pos, page_id)
+        con.executemany("UPDATE pages SET piece_id = ?, position = ? WHERE id = ?",
+                        [(dst, i, p) for i, p in enumerate(order)])
+        if src != dst:
+            rest = [r[0] for r in con.execute("SELECT id FROM pages WHERE piece_id = ? ORDER BY position, id", (src,))]
+            con.executemany("UPDATE pages SET position = ? WHERE id = ?", [(i, p) for i, p in enumerate(rest)])
+        con.execute("UPDATE pieces SET user_edited = 1 WHERE id IN (?, ?)", (src, dst))
+        cleanup_empty_pieces(con)
+        exists = {pid for pid in (src, dst) if con.execute("SELECT 1 FROM pieces WHERE id = ?", (pid,)).fetchone()}
+        for pid in exists:
+            reindex_piece(con, pid)
+            omr.invalidate(con, pid)
+    return {"ok": True, "source_exists": src in exists}
+
+
 class RotateBody(BaseModel):
     deg: int = 90
 
