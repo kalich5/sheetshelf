@@ -3,7 +3,7 @@ Kód je v repozitáři `notovnik` (připojeném k tomuto chatu). Mluv se mnou č
 
 **Než cokoli uděláš:**
 1. Přečti `CLAUDE.md` (zásady a poučení z vývoje), `ZADANI.md` (kompletní zadání se stavem
-   každého požadavku a milníky) a `README.md` (provoz, Cloudflare, iPad/iPhone).
+   každého požadavku a milníky) a `README.cs.md` (provoz, Cloudflare, iPad/iPhone; anglicky `README.md`).
 2. Projdi strukturu kódu podle kapitoly „Kde je co v kódu“ v ZADANI.md.
 3. Shrň mi v pár bodech, jak aplikaci rozumíš, co je hotové a co zbývá – ať víme, že jsme na stejné vlně.
 

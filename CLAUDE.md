@@ -1,17 +1,17 @@
 # Notovník – pokyny pro Clauda
 
 Domácí archiv not pro klavíristku (iPhone + iPad). Kompletní zadání, stav a plán:
-**[ZADANI.md](ZADANI.md)** – před prací ho přečti. Návod pro správce: [README.md](README.md).
+**[ZADANI.md](ZADANI.md)** – před prací ho přečti. Návod pro správce: [README.md](README.md) (anglicky, hlavní) a [README.cs.md](README.cs.md) (česky).
 
 ## Zásady
 - Komunikace, UI texty, logy, komentáře a commit zprávy **česky**.
 - Kód už pokrývá milníky M1–M5. **Navazuj na existující kód, nepřepisuj ho znovu.**
-- Po dokončení položky ze zadání přepni její stav v `ZADANI.md` (⬜ → 🟡 → ✅) a doplň README, mění-li se provoz.
+- Po dokončení položky ze zadání přepni její stav v `ZADANI.md` (⬜ → 🟡 → ✅) a doplň README, mění-li se provoz – **vždy obě verze** (`README.md` anglicky, `README.cs.md` česky).
 - Ruční úpravy uživatelky mají vždy přednost před AI (`pieces.user_edited`).
 - Nepřidávej frameworky ani build krok do frontendu (vanilla JS PWA), žádné CDN – vše přibalit do `app/static/vendor/`.
 - Po změně souborů PWA zvyš verzi cache v `app/static/sw.js` (`notovnik-shell-vN`).
 - Změny DB jen přes `MIGRATIONS` / `PRAGMA user_version` v `app/db.py` – existující data se nesmí ztratit.
-- Tajemství nikdy do repozitáře; nová nastavení do `app/config.py` + `.env.example` + tabulka v README.
+- Tajemství nikdy do repozitáře; nová nastavení do `app/config.py` + `.env.example` + tabulka v obou README.
 
 ## Spuštění pro vývoj
 ```bash
