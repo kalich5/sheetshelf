@@ -126,6 +126,7 @@ MIGRATIONS = [
     ("pieces", "instrumentation", "TEXT DEFAULT ''"),      # obsazení (K-09)
     ("pieces", "favorite", "INTEGER DEFAULT 0"),           # oblíbená (K-08)
     ("pieces", "played_at", "TEXT"),                       # naposledy hraná (K-08)
+    ("pages", "phash", "TEXT"),                            # otisk obrázku stránky (F-09), hex
 ]
 
 

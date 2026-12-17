@@ -374,3 +374,38 @@ def test_oblibene_a_naposledy_hrane(client):
     ids = [p["id"] for p in client.get("/api/pieces", params={"sort": "played", "limit": 500}).json()["items"]]
     assert ids[:2] == [c, a] and b in ids[2:]
     assert client.post("/api/pieces/999999/played").status_code == 404
+
+
+def _noty(seeds):
+    """PDF s „notami“ (osnovy + náhodné noty), seed = obsah stránky."""
+    import random
+    d = fitz.open()
+    for seed in seeds:
+        rnd, p = random.Random(seed), d.new_page()
+        for s in range(9):
+            y0 = 120 + s * 78
+            for k in range(5):
+                p.draw_line((50, y0 + k * 7), (545, y0 + k * 7), width=0.6)
+            for _ in range(rnd.randint(18, 30)):
+                x, y = rnd.uniform(70, 530), y0 + rnd.randint(-2, 10) * 3.5
+                p.draw_circle((x, y), 3.2, fill=(0, 0, 0))
+                p.draw_line((x + 3, y), (x + 3, y - 22), width=0.8)
+    data = d.tobytes()
+    d.close()
+    return data
+
+
+def test_stejna_stranka_v_jinem_souboru(client):
+    """F-09: stránka, která už je v knihovně z jiného PDF, se v detailu nové skladby ohlásí; jiná ne."""
+    ua = upload(client, "sbornik-a.pdf", _noty([101]), split="one")
+    wait_done(client, ua)
+    a = pieces_of(client, ua)[0]["id"]
+    ub = upload(client, "sbornik-b.pdf", _noty([202, 101]), split="each")
+    wait_done(client, ub)
+    b1, b2 = sorted(p["id"] for p in pieces_of(client, ub))
+    assert client.get(f"/api/pieces/{b1}").json()["same_pages"] == []
+    same = client.get(f"/api/pieces/{b2}").json()["same_pages"]
+    assert [(s["other_piece"], s["position"], s["other_position"]) for s in same] == [(a, 1, 1)]
+    client.delete(f"/api/pieces/{a}")  # v koši se už nehlásí
+    assert client.get(f"/api/pieces/{b2}").json()["same_pages"] == []
+    client.post(f"/api/pieces/{a}/restore")

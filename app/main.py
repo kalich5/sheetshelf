@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import shutil
+import threading
 import unicodedata
 from datetime import datetime, timedelta, timezone
 import zipfile
@@ -36,6 +37,7 @@ def startup():
     with db() as con:
         purge_trash(con)
     processing.start_workers()
+    threading.Thread(target=processing.backfill_hashes, daemon=True).start()
 
 
 # ------------------------------------------------------------------ přihlášení
@@ -291,7 +293,9 @@ def get_piece(pid: int):
         siblings = [dict(r) for r in con.execute(
             "SELECT id, title FROM pieces WHERE upload_id = ? AND deleted_at IS NULL ORDER BY "
             "(SELECT MIN(source_page) FROM pages WHERE piece_id = pieces.id)", (p["upload_id"],))]
+        same = processing.same_pages(con, pid)
     return {**dict(p), "pages": pages, "tags": tags, "upload": dict(up) if up else None, "siblings": siblings,
+            "same_pages": same,
             "musicxml": omr.files(pid), "omr_enabled": config.OMR_ENABLED, "ai": ai.provider()}
 
 

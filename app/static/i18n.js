@@ -67,6 +67,7 @@ const EN = {
   "Řazení": "Sort order",
   "Naposledy nahrané": "Recently uploaded",
   "Naposledy hrané": "Recently played",
+  "Stránka {n} vypadá stejně jako stránka {m} ve skladbě": "Page {n} looks the same as page {m} of",
   "Server teď není dostupný – noty počkají v zařízení a odešlou se samy, až bude připojení.": "The server can't be reached right now – the music will wait on this device and upload by itself once you're connected.",
   "Odeslány noty, které čekaly v zařízení: {n}": "Uploaded music that was waiting on this device: {n}",
   "Čeká na odeslání ({n})": "Waiting to upload ({n})",

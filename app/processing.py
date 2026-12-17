@@ -81,8 +81,59 @@ def render_page(pid):
         pix = d[0].get_pixmap(dpi=config.VIEW_DPI)
         img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
     img.save(page_jpg(pid), "JPEG", quality=85, optimize=True)
+    with db() as con:
+        con.execute("UPDATE pages SET phash = ? WHERE id = ?", (page_hash(img), pid))
     img.thumbnail((360, 520))
     img.save(page_thumb(pid), "JPEG", quality=80, optimize=True)
+
+
+# ---------------------------------------------------------------- stejná stránka jinde (F-09)
+SAME_PAGE_BITS = 20  # z 256: stejná stránka (jiné DPI / JPEG) ≤ 6, různé stránky not ≥ 68 (pokus na umělých notách)
+
+
+def page_hash(img):
+    """dHash 16×16 (256 bitů) jako hex; '' u skoro prázdné stránky, ta by se shodovala se všemi prázdnými."""
+    g = img.convert("L").resize((17, 16), Image.LANCZOS)
+    px = g.tobytes()
+    bits = 0
+    for r in range(16):
+        for c in range(16):
+            bits = bits << 1 | (px[r * 17 + c] > px[r * 17 + c + 1])
+    return f"{bits:064x}" if bits.bit_count() >= 24 else ""
+
+
+def same_pages(con, piece_id):
+    """Stránky skladby, které vypadají stejně jako stránka jiné skladby v knihovně."""
+    mine = con.execute("SELECT id, position, phash FROM pages WHERE piece_id = ? AND phash != '' ORDER BY position",
+                       (piece_id,)).fetchall()
+    if not mine:
+        return []
+    # shortcut: porovnává se se všemi stránkami v Pythonu – na domácí knihovnu (tisíce stran) stačí
+    others = con.execute(
+        "SELECT pg.id, pg.position, pg.phash, pc.id AS piece_id, pc.title FROM pages pg JOIN pieces pc ON pc.id = pg.piece_id "
+        "WHERE pg.piece_id != ? AND pc.deleted_at IS NULL AND pg.phash != ''", (piece_id,)).fetchall()
+    out = []
+    for m in mine:
+        h = int(m["phash"], 16)
+        hit = min(others, key=lambda o: (int(o["phash"], 16) ^ h).bit_count(), default=None)
+        if hit and (int(hit["phash"], 16) ^ h).bit_count() <= SAME_PAGE_BITS:
+            out.append({"page_id": m["id"], "position": m["position"] + 1, "other_piece": hit["piece_id"],
+                        "other_title": hit["title"], "other_position": hit["position"] + 1})
+    return out
+
+
+def backfill_hashes():
+    """Otisky stránek nahraných před F-09 (běží jednou na pozadí po startu)."""
+    with db() as con:
+        ids = [r[0] for r in con.execute("SELECT id FROM pages WHERE phash IS NULL")]
+    for pid in ids:
+        try:
+            with Image.open(page_jpg(pid)) as img:
+                h = page_hash(img)
+        except OSError:
+            h = ""
+        with db() as con:
+            con.execute("UPDATE pages SET phash = ? WHERE id = ?", (h, pid))
 
 
 # ---------------------------------------------------------------- OCR

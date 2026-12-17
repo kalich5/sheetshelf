@@ -229,6 +229,8 @@ async function viewPiece(id) {
       ${p.ai ? `<button class="btn" id="a-ai" title="${t('AI znovu přečte stránky a doplní název, skladatele, text a štítky')}">🤖 ${t('Rozpoznat znovu')}</button>` : ''}
       ${p.needs_review ? `<button class="btn" id="a-ok">✓ ${t('Zkontrolováno')}</button>` : ''}
     </div>
+    ${p.needs_review ? p.same_pages.map(s => `<div class="info">⚠ ${t('Stránka {n} vypadá stejně jako stránka {m} ve skladbě', { n: s.position, m: s.other_position })}
+      <a href="#/skladba/${s.other_piece}">${esc(s.other_title || t('Bez názvu'))}</a>.</div>`).join('') : ''}
     <textarea id="f-notes" placeholder="${t('Poznámky – tónina, obsazení, pro koho, odkud to je…')}">${esc(p.notes)}</textarea>
     <details ${p.lyrics ? 'open' : ''} style="margin-top:10px"><summary>${t('Text písně')}${p.lyrics ? '' : ' ' + t('(zatím žádný)')}</summary>
       <textarea id="f-lyrics" style="min-height:120px;margin-top:8px" placeholder="${t('Text písně – doplní ho AI, nebo ho můžeš napsat/opravit sama')}">${esc(p.lyrics)}</textarea>

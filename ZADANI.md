@@ -102,7 +102,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | F-06 | Nahrávání přes **iOS Zkratku** (menu Sdílet → „Do Notovníku“) | S | ✅ |
 | F-07 | Velké soubory (sborníky 100+ stran, 200 MB) – nahrání nesmí spadnout, zpracování běží na pozadí | M | ✅ |
 | F-08 | Originál se vždy uchová beze změny (lze ho stáhnout) | M | ✅ |
-| F-09 | Detekce duplicit – upozornit, když se nahraje stejné PDF / stejná stránka znovu | C | 🟡 (stejný soubor se nenahraje a aplikace upozorní; stejná stránka v jiném souboru / nová fotka téže stránky ⬜) |
+| F-09 | Detekce duplicit – upozornit, když se nahraje stejné PDF / stejná stránka znovu | C | 🟡 (stejný soubor se nenahraje a aplikace upozorní; stejná stránka v jiném souboru ✅ – otisk obrázku, upozornění v detailu nové skladby; nová fotka téže stránky ⬜, otisk ji nepozná) |
 | F-10 | Fronta nahrávání při výpadku sítě (odeslat, až bude připojení) | C | ✅ (čeká v IndexedDB zařízení, odešle se při startu, návratu do aplikace nebo obnovení sítě – jen s otevřenou aplikací; na iPhonu neověřeno) |
 
 ### 4.2 Zpracování na serveru
@@ -397,7 +397,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M4 – Bezpečnost a nasazení** | Cloudflare Tunnel + Access JWT, service token, README pro správce | ✅ (neověřeno na reálném Cloudflare) |
 | **M5 – Digitální noty** | Audiveris → MusicXML, zobrazení a stažení | ✅ |
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
-| **M7 – Pohodlí** | offline skladby na iPadu (H-07) ✅, sestavy na serveru (E-04) ✅, řazení (K-07) ✅, duplicity (F-09) 🟡, záloha (E-05) ✅, koš (D-08) ✅ | 🟡 |
+| **M7 – Pohodlí** | offline skladby na iPadu (H-07) ✅, sestavy na serveru (E-04) ✅, řazení (K-07) ✅, duplicity (F-09) 🟡 (chybí jen fotka téže stránky), záloha (E-05) ✅, koš (D-08) ✅ | 🟡 |
 | **M8 – Nadstavba** | poznámky přes noty (H-08) ✅, půlstránkové listování (H-09) ✅, přesun stránek (D-07) ✅, filtry tónina/obsazení (K-09) ✅ | ✅ |
 | **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka (`CONTENT_LANG`) ✅, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | ✅ (anglický AI prompt neověřen proti skutečnému API) |
 

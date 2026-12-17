@@ -160,7 +160,7 @@ docker exec ollama ollama pull qwen2.5vl:7b
 ```
 a v `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
-Stejný soubor nahraný podruhé (dokud jsou z něj skladby v knihovně) se přeskočí a aplikace na to upozorní. Bez připojení (nebo když server neběží) noty počkají v zařízení a odešlou se samy, až se aplikace znovu otevře nebo se vrátí síť; čekající nahrávání jsou vidět na obrazovce Nahrát.
+Stejný soubor nahraný podruhé (dokud jsou z něj skladby v knihovně) se přeskočí a aplikace na to upozorní. Stránku, která už v knihovně je z jiného PDF (třeba stejná píseň ve dvou sbornících), aplikace ohlásí v detailu nové skladby, dokud čeká na kontrolu; novou fotku téže stránky nepozná. Bez připojení (nebo když server neběží) noty počkají v zařízení a odešlou se samy, až se aplikace znovu otevře nebo se vrátí síť; čekající nahrávání jsou vidět na obrazovce Nahrát.
 
 Sestava se skládá v zařízení (funguje i offline); **☁ Uložit na server** ji uloží na server, odkud ji otevře iPhone i iPad. Uložené sestavy jsou i v záloze ZIP.
 

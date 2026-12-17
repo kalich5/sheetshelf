@@ -167,7 +167,7 @@ docker exec ollama ollama pull qwen2.5vl:7b
 ```
 and in `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
-If the very same file is uploaded again while pieces from it are still in the library, it is skipped and the app says so. Without a connection (or with the server down) the upload waits on the device and goes out by itself the next time the app is opened or the connection comes back; pending uploads are listed on the Upload screen.
+If the very same file is uploaded again while pieces from it are still in the library, it is skipped and the app says so. A page that is already in the library from another PDF (e.g. the same song in two collections) is flagged on the new piece while it awaits review; a new photo of the same page is not recognised. Without a connection (or with the server down) the upload waits on the device and goes out by itself the next time the app is opened or the connection comes back; pending uploads are listed on the Upload screen.
 
 Set lists are put together on the device (works offline); **☁ Save to server** stores them on the server, where both iPhone and iPad can open them. Saved set lists are part of the backup ZIP.
 
