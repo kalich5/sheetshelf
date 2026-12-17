@@ -56,7 +56,8 @@ def run(piece_id):
         found = sorted(out.rglob("*.mxl"))
         if not found:
             tail = (res.stdout + res.stderr).decode(errors="ignore").strip().splitlines()[-3:]
-            raise RuntimeError("Audiveris nenašel žádné noty. " + " ".join(tail)[:300])
+            raise RuntimeError(("Audiveris found no music. " if config.CONTENT_LANG == "en" else "Audiveris nenašel žádné noty. ")
+                               + " ".join(tail)[:300])
         d = piece_dir(piece_id)
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)

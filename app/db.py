@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from .config import DB_PATH
+from .tagging import category_name, tag_name
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -73,6 +74,11 @@ DEFAULT_TAGS = [
 ]
 
 
+def default_tags():
+    """Výchozí štítky v jazyce obsahu (CONTENT_LANG)."""
+    return [(tag_name(n), category_name(c)) for n, c in DEFAULT_TAGS]
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -113,7 +119,7 @@ def init_db():
             if col not in cols:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         if con.execute("SELECT COUNT(*) FROM tags").fetchone()[0] == 0:
-            con.executemany("INSERT INTO tags(name, category) VALUES(?, ?)", DEFAULT_TAGS)
+            con.executemany("INSERT INTO tags(name, category) VALUES(?, ?)", default_tags())
         # verze indexu 1: AI výsledek se indexuje jako text, ne syrový JSON
         if con.execute("PRAGMA user_version").fetchone()[0] < 1:
             for (pid,) in con.execute("SELECT id FROM pieces").fetchall():

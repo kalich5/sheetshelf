@@ -2,6 +2,28 @@
 import re
 import unicodedata
 
+from . import config
+
+# CONTENT_LANG=en: v kódu jsou štítky česky (vnitřní jména), do databáze jdou přeložené
+TAG_EN = {
+    "Koledy": "Christmas", "Velikonoce": "Easter", "Svatba": "Wedding", "Pohřeb": "Funeral",
+    "Liturgie": "Liturgy", "Klavír sólo": "Piano solo", "Čtyřručně": "Piano four hands",
+    "Doprovod zpěvu": "Vocal accompaniment", "Sbor": "Choir", "Varhany": "Organ",
+    "Housle a klavír": "Violin and piano", "Klasika": "Classical", "Lidové": "Folk",
+    "Filmová hudba": "Film music", "Muzikál": "Musical", "Etuda": "Étude",
+    "Ke cvičení": "To practise", "Repertoár": "Repertoire",
+}
+CATEGORY_EN = {"Příležitost": "Occasion", "Obsazení": "Instrumentation", "Žánr": "Genre", "Stav": "Status"}
+COMPOSER_EN = {"P. I. Čajkovskij": "P. I. Tchaikovsky"}
+
+
+def tag_name(name):
+    return TAG_EN.get(name, name) if config.CONTENT_LANG == "en" else name
+
+
+def category_name(name):
+    return CATEGORY_EN.get(name, name) if config.CONTENT_LANG == "en" else name
+
 
 def norm(text: str) -> str:
     text = unicodedata.normalize("NFKD", text or "")
@@ -57,7 +79,9 @@ def auto_tags(text: str):
             if name in CLASSICAL and "Klasika" not in tags:
                 tags.append("Klasika")
             break
-    return tags, composer
+    if config.CONTENT_LANG == "en":
+        composer = COMPOSER_EN.get(composer, composer)
+    return [tag_name(t) for t in tags], composer
 
 
 _BORING = re.compile(r"^(img|image|scan|sken|naskenovan|dokument|document|photo|foto|file|soubor|untitled|bez nazvu)",

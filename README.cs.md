@@ -6,7 +6,7 @@ Domácí archiv not pro klavíristku. Běží na vlastním serveru, ovládá se 
 jako aplikace (PWA) a zvenku je dostupný jen přes Cloudflare tunel s přihlášením.
 
 Rozhraní je v jazyce zařízení: na českém zařízení česky (Notovník), jinde anglicky (SheetShelf).
-Výchozí štítky a odpovědi AI jsou zatím česky.
+Jazyk obsahu (výchozí štítky, automatické štítky, odpovědi AI) se nastavuje pro celý server: `CONTENT_LANG`.
 
 📋 **Zadání projektu, stav a plán dalšího vývoje: [ZADANI.md](ZADANI.md)** · 📱 snímky: [docs/ukazka](docs/ukazka/)
 
@@ -194,6 +194,7 @@ Na co se dá spolehnout:
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Claude API |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | lokální AI |
 | `OCR_LANGS` | jazyky OCR, výchozí `ces+eng+deu` |
+| `CONTENT_LANG` | jazyk výchozích štítků, automatických štítků a odpovědí AI: `cs` (výchozí) nebo `en`. Nastav **před prvním spuštěním** – existující štítky se nepřejmenují |
 | `OMR_ENABLED` | převod do MusicXML (1/0) |
 | `PHOTO_CLEANUP` | čištění fotek (1/0) |
 

@@ -18,7 +18,7 @@ from PIL import Image
 
 from . import config
 from .db import add_piece_tag, dehyphen, db, reindex_piece
-from .tagging import auto_tags
+from .tagging import auto_tags, tag_name
 
 log = logging.getLogger("notovnik.ai")
 _wake = threading.Event()
@@ -65,6 +65,37 @@ Vyplň:
 
 Text přečtený OCR (může obsahovat chyby, ber ho jen jako nápovědu):
 {ocr}"""
+
+# CONTENT_LANG=en: stejná pole (klíče a hodnoty `druh` zůstávají česky – jsou to vnitřní kódy), odpovědi anglicky
+PROMPT_EN = """You help a pianist sort her sheet music. The image shows one page of music
+(a scan, a photo or a downloaded PDF; printed or handwritten). Write all free text in English.
+
+Fill in:
+- zacatek_skladby: true if a piece starts on this page (its title / first bars are at the top), otherwise false
+- nazev: the title of the piece if visible on the page, otherwise ""
+- skladatel: the composer ("traditional" for folk songs), otherwise ""
+- upravil: the arranger, otherwise ""
+- druh: the closest category from the list (Czech codes: koleda = carol, duchovní / liturgická = sacred / liturgical,
+  lidová píseň = folk song, píseň (pop, muzikál, film) = song (pop, musical, film), klasická skladba = classical piece,
+  etuda / cvičení = étude / exercise, jazz, jiné = other)
+- obsazeni: instruments/voices (e.g. "piano", "voice and piano", "SATB choir", "organ")
+- tonina: the key from the key signature and ending (e.g. "G major", "D minor"); if unsure, ""
+- takt: the time signature (e.g. "3/4", "6/8"), otherwise ""
+- jazyk_textu: the language of the sung text (e.g. "English", "Latin"), no text ""
+- text_pisne: the sung text on this page as plain text – join syllables into words
+  ("Si-lent night" → "Silent night"), each verse on a new line; no text ""
+- stitky: choose ONLY from this list the ones that fit: {tags}
+- popis: one short sentence in English about what is on the page
+
+Text read by OCR (may contain errors, use it only as a hint):
+{ocr}"""
+DRUH_EN = {"koleda": "carol", "duchovní / liturgická": "sacred / liturgical", "lidová píseň": "folk song",
+           "píseň (pop, muzikál, film)": "song (pop, musical, film)", "klasická skladba": "classical piece",
+           "etuda / cvičení": "étude / exercise", "jazz": "jazz", "jiné": "other"}
+
+
+def prompt_template():
+    return PROMPT_EN if config.CONTENT_LANG == "en" else PROMPT
 
 
 _warned = False
@@ -170,7 +201,7 @@ def _claude(prompt, image_b64):
 
 
 def analyze_page(page_id, ocr_text, tag_names):
-    prompt = PROMPT.format(tags=", ".join(tag_names), ocr=(ocr_text or "")[:3000])
+    prompt = prompt_template().format(tags=", ".join(tag_names), ocr=(ocr_text or "")[:3000])
     if provider() == "claude":
         return _claude(prompt, _image(page_id, 1568))
     return _ollama(prompt, _image(page_id, 1280))
@@ -217,6 +248,10 @@ def apply_upload(con, upload_id):
             con.execute("UPDATE pieces SET composer = ? WHERE id = ?", (first["skladatel"].strip()[:120], piece["id"]))
         labels = {"druh": "Druh", "obsazeni": "Obsazení", "tonina": "Tónina", "takt": "Takt",
                   "upravil": "Úprava", "jazyk_textu": "Jazyk textu"}
+        if config.CONTENT_LANG == "en":
+            labels = {"druh": "Genre", "obsazeni": "Instrumentation", "tonina": "Key", "takt": "Time",
+                      "upravil": "Arranged by", "jazyk_textu": "Language"}
+            first = {**first, "druh": DRUH_EN.get(first.get("druh"), first.get("druh", ""))}
         extra = [f"{v}: {str(first[k]).strip()}" for k, v in labels.items() if str(first.get(k, "")).strip()]
         if extra and not piece["notes"]:
             con.execute("UPDATE pieces SET notes = ? WHERE id = ?", ("\n".join(extra), piece["id"]))
@@ -231,7 +266,7 @@ def apply_upload(con, upload_id):
         for d in datas:
             names = list(d.get("stitky", []))
             if d.get("druh") in DRUH_TAG:
-                names.append(DRUH_TAG[d["druh"]])
+                names.append(tag_name(DRUH_TAG[d["druh"]]))
             for t in names:
                 if isinstance(t, str) and t.lower() in known:
                     add_piece_tag(con, piece["id"], known[t.lower()], "ai")

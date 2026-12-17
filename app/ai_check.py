@@ -18,7 +18,7 @@ import pymupdf as fitz
 from PIL import Image
 
 from . import ai, config
-from .db import DEFAULT_TAGS
+from .db import default_tags
 
 
 def load_page(path: Path, strana: int):
@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     img, ocr = load_page(args.soubor, args.strana)
-    prompt = ai.PROMPT.format(tags=", ".join(name for name, _ in DEFAULT_TAGS), ocr=ocr[:3000])
+    prompt = ai.prompt_template().format(tags=", ".join(name for name, _ in default_tags()), ocr=ocr[:3000])
     print(f"Model: {config.CLAUDE_MODEL} · soubor: {args.soubor} (strana {args.strana})")
     try:
         data = ai._claude(prompt, ai.encode_image(img, 1568))

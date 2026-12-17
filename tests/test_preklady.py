@@ -43,3 +43,34 @@ def test_zadny_cesky_text_mimo_t():
 def test_manifest_podle_jazyka(client):
     assert client.get("/manifest.webmanifest", headers={"Accept-Language": "cs-CZ,cs;q=0.9"}).json()["name"] == "Notovník"
     assert client.get("/manifest.webmanifest", headers={"Accept-Language": "en-US"}).json()["name"] == "SheetShelf"
+
+
+# ------------------------------------------------------------------ jazyk obsahu serveru (CONTENT_LANG)
+def test_obsah_cesky_vychozi():
+    from app import ai, config, db, tagging
+    assert config.CONTENT_LANG == "cs"
+    assert db.default_tags() == db.DEFAULT_TAGS
+    assert ai.prompt_template() is ai.PROMPT
+    assert tagging.auto_tags("Tichá noc")[0] == ["Koledy"]
+
+
+def test_obsah_anglicky(monkeypatch):
+    from app import ai, config, db, tagging
+    monkeypatch.setattr(config, "CONTENT_LANG", "en")
+    tags = db.default_tags()
+    assert ("Christmas", "Occasion") in tags and ("Piano solo", "Instrumentation") in tags
+    assert {n for n, _ in tags} == set(tagging.TAG_EN.values()) | {"Pop", "Jazz"}
+    assert {c for _, c in tags} == set(tagging.CATEGORY_EN.values())
+    assert tagging.auto_tags("Silent night – W. A. Mozart") == (["Christmas", "Classical"], "W. A. Mozart")
+    assert tagging.auto_tags("Čajkovskij: Louskáček")[1] == "P. I. Tchaikovsky"
+    prompt = ai.prompt_template().format(tags="Christmas, Folk", ocr="")
+    assert "in English" in prompt and "Christmas, Folk" in prompt
+    assert set(ai.DRUH_EN) == set(ai.DRUHY)
+
+
+def test_vnitrni_jmena_stitku_jsou_ve_vychozich():
+    """Štítky z pravidel a z AI musí mít překlad, jinak by v anglickém režimu vznikaly české štítky."""
+    from app import ai, db, tagging
+    names = {n for n, _ in db.DEFAULT_TAGS}
+    assert set(tagging.TAG_RULES) <= names and set(ai.DRUH_TAG.values()) <= names
+    assert names - {"Pop", "Jazz"} == set(tagging.TAG_EN)

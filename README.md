@@ -8,8 +8,9 @@ iPad and printable. It runs on your own server, is used from an iPad and iPhone 
 and is reachable from outside only through a Cloudflare tunnel with sign-in.
 
 > **Language:** the app's interface follows the device language – Czech on a Czech device (where it is called
-> **Notovník**), English everywhere else. The default tags and the AI's answers are still Czech; making them
-> follow a server language is planned (milestone M9 in [ZADANI.md](ZADANI.md), project spec in Czech).
+> **Notovník**), English everywhere else. The language of the content – default tags,
+> automatic tags and the AI's answers – is set per server with `CONTENT_LANG` (`cs` or `en`, see Settings).
+> Project spec (in Czech): [ZADANI.md](ZADANI.md).
 
 📱 Screenshots: [docs/ukazka](docs/ukazka/)
 
@@ -41,7 +42,7 @@ You need a Linux machine or VM with Docker (Docker Compose v2). 4 GB RAM or more
 ```bash
 git clone https://github.com/kalich5/sheetshelf.git && cd sheetshelf
 cp .env.example .env && chmod 600 .env
-nano .env                      # fill in following the steps below
+nano .env                      # fill in following the steps below; for English tags set CONTENT_LANG=en
 docker compose pull            # ready-made image from GitHub (built and tested in GitHub Actions)
 docker compose up -d
 docker compose logs -f         # check
@@ -172,7 +173,7 @@ docker compose exec notovnik /venv/bin/python -m app.ai_check /data/originals/<f
 ```
 The log also shows the cost of every call (`docker compose logs notovnik | grep Claude`).
 
-> The AI prompt and the default tags are currently Czech; the AI answers in Czech.
+> The AI answers in the server's content language (`CONTENT_LANG`).
 
 ---
 
@@ -202,6 +203,7 @@ What to expect:
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | Claude API |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | local AI |
 | `OCR_LANGS` | OCR languages (Tesseract), default `ces+eng+deu` |
+| `CONTENT_LANG` | language of default tags, automatic tags and AI answers: `cs` (default) or `en`. Set it **before the first start** – existing tags are not renamed |
 | `OMR_ENABLED` | MusicXML conversion (1/0) |
 | `PHOTO_CLEANUP` | photo clean-up (1/0) |
 

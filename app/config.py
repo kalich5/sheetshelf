@@ -9,6 +9,9 @@ CF_ACCESS_TEAM_DOMAIN = os.environ.get("CF_ACCESS_TEAM_DOMAIN", "").replace("htt
 CF_ACCESS_AUD = os.environ.get("CF_ACCESS_AUD", "")
 SECRET_KEY = os.environ.get("SECRET_KEY") or APP_TOKEN or "dev-secret"
 OCR_LANGS = os.environ.get("OCR_LANGS", "ces+eng+deu")
+# Jazyk obsahu serveru: výchozí štítky, automatické štítky a odpovědi AI ("cs" nebo "en").
+# Nastav před prvním spuštěním – existující štítky v databázi se nepřejmenují.
+CONTENT_LANG = "en" if os.environ.get("CONTENT_LANG", "cs").strip().lower() == "en" else "cs"
 # AI rozpoznávání: "claude", "ollama", "off", nebo prázdné = automaticky podle toho, co je nastavené
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "").strip().lower()
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
