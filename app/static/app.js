@@ -115,6 +115,7 @@ function cardHtml(p) {
   const snip = p.snippet ? esc(p.snippet).replace(/«/g, '<mark>').replace(/»/g, '</mark>').replace(/\n/g, ' · ') : '';
   return `<a class="card" href="#/skladba/${p.id}">
     ${p.needs_review ? `<span class="flag">${t('nové')}</span>` : ''}
+    ${p.favorite ? `<span class="fav" aria-label="${t('Oblíbená')}">★</span>` : ''}
     ${p.first_page ? `<img loading="lazy" src="${imgUrl(p.first_page, true)}" alt="">` : '<img alt="">'}
     <div class="meta"><b>${esc(p.title || t('Bez názvu'))}</b>
       <small>${esc(p.composer)}${p.composer ? ' · ' : ''}${plural(p.page_count, 'stránka', 'stránky', 'stránek')}</small>
@@ -123,8 +124,11 @@ function cardHtml(p) {
     </div></a>`;
 }
 
+// K-08: zapsat hraní (bez připojení se tiše nezapíše)
+const markPlayed = ids => ids.filter(Boolean).forEach(id => fetch(`/api/pieces/${id}/played`, { method: 'POST', credentials: 'same-origin' }).catch(() => {}));
+
 // ------------------------------------------------------------------ knihovna
-const lib = { q: '', tags: new Set(), key: '', instr: '', review: false, items: [], total: 0, sort: localStorage.getItem('notovnik.sort') || 'new' };
+const lib = { q: '', tags: new Set(), key: '', instr: '', fav: false, review: false, items: [], total: 0, sort: localStorage.getItem('notovnik.sort') || 'new' };
 
 async function viewLibrary() {
   app.innerHTML = `
@@ -136,7 +140,7 @@ async function viewLibrary() {
     <div class="row" style="justify-content:space-between;margin:4px 0 12px">
       <small id="count"></small>
       <select id="sort" style="width:auto;padding:6px 10px" aria-label="${t('Řazení')}">
-        ${[['new', t('Naposledy nahrané')], ['title', t('Podle názvu')], ['composer', t('Podle skladatele')]].map(([v, l]) =>
+        ${[['new', t('Naposledy nahrané')], ['played', t('Naposledy hrané')], ['title', t('Podle názvu')], ['composer', t('Podle skladatele')]].map(([v, l]) =>
           `<option value="${v}" ${lib.sort === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
     </div>
@@ -176,24 +180,25 @@ function renderFacets(fc) {
 
 function renderTagChips() {
   const used = allTags.filter(t => t.count > 0 || lib.tags.has(t.id)).sort((a, b) => b.count - a.count);
-  $('#tagchips').innerHTML = used.map(t =>
+  $('#tagchips').innerHTML = `<button class="chip ${lib.fav ? 'on' : ''}" id="fav-chip" aria-pressed="${lib.fav}">★ ${t('Oblíbené')}</button>` + used.map(t =>
     `<button class="chip ${lib.tags.has(t.id) ? 'on' : ''}" data-id="${t.id}">${esc(t.name)} <small>${t.count}</small></button>`).join('');
   $$('#tagchips .chip').forEach(b => b.onclick = () => {
     const id = +b.dataset.id;
     lib.tags.has(id) ? lib.tags.delete(id) : lib.tags.add(id);
     renderTagChips(); loadLibrary();
   });
+  $('#fav-chip').onclick = () => { lib.fav = !lib.fav; renderTagChips(); loadLibrary(); };
 }
 
 async function loadLibrary(append = false) {
-  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), key: lib.key, instr: lib.instr, sort: lib.sort, limit: 60, offset: append ? lib.items.length : 0 });
+  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), key: lib.key, instr: lib.instr, fav: lib.fav ? 1 : 0, sort: lib.sort, limit: 60, offset: append ? lib.items.length : 0 });
   const res = await api('/api/pieces?' + params);
   lib.items = append ? lib.items.concat(res.items) : res.items;
   lib.total = res.total;
   const box = $('#results');
   if (!box) return;
   box.innerHTML = lib.items.map(cardHtml).join('') ||
-    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size || lib.key || lib.instr ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
+    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size || lib.key || lib.instr || lib.fav ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
   $('#count').textContent = lib.total ? plural(lib.total, 'skladba', 'skladby', 'skladeb') : '';
   $('#sort').disabled = !!lib.q;  // při hledání se řadí podle shody
   $('#more').innerHTML = lib.items.length < lib.total ? `<button class="btn">${t('Načíst další')}</button>` : '';
@@ -217,6 +222,7 @@ async function viewPiece(id) {
     <div class="tag-editor" id="tag-editor"></div>
     <div class="row actions">
       <button class="btn primary" id="a-play">▶ ${t('Hrát')}</button>
+      <button class="btn" id="a-fav" aria-pressed="${!!p.favorite}">${p.favorite ? '★' : '☆'} ${t('Oblíbená')}</button>
       <button class="btn" id="a-set">＋ ${t('Do sestavy')}</button>
       <button class="btn" id="a-pdf">🖨 ${t('Tisk / PDF')}</button>
       <button class="btn" id="a-offline">⤓ ${t('Uložit do zařízení')}</button>
@@ -291,7 +297,13 @@ async function viewPiece(id) {
 
   // --- akce
   const offPiece = [{ id: p.id, title: p.title, pages: pageIds }];
-  $('#a-play').onclick = () => { openViewer(pageIds, 0, p.title); saveOffline(offPiece, true); };  // hraná jde i offline (S8)
+  $('#a-play').onclick = () => { openViewer(pageIds, 0, p.title); saveOffline(offPiece, true); markPlayed([p.id]); };
+  $('#a-fav').onclick = async () => {
+    p.favorite = !p.favorite;
+    await save({ favorite: p.favorite });
+    $('#a-fav').innerHTML = `${p.favorite ? '★' : '☆'} ${t('Oblíbená')}`;
+    $('#a-fav').setAttribute('aria-pressed', p.favorite);
+  };  // hraná jde i offline (S8)
   $('#a-set').onclick = () => addToSet({ k: 's' + p.id, label: p.title || t('Bez názvu'), sub: plural(p.pages.length, 'stránka', 'stránky', 'stránek'), thumb: pageIds[0] });
   $('#a-pdf').onclick = () => window.open(`/api/export.pdf?items=s${p.id}&name=${encodeURIComponent(p.title || t('noty'))}`, '_blank');
   $('#a-offline').onclick = () => saveOffline(offPiece);
@@ -865,7 +877,7 @@ async function viewSet() {
     }
     return pieces;
   };
-  $('#s-play').onclick = async () => openViewer((await resolve()).flatMap(p => p.pages), 0, $('#set-name').value);
+  $('#s-play').onclick = async () => { const ps = await resolve(); openViewer(ps.flatMap(p => p.pages), 0, $('#set-name').value); markPlayed(ps.map(p => p.id)); };
   $('#s-off').onclick = async () => saveOffline(await resolve());
   $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
   $('#set-name').onchange = () => localStorage.setItem(SET_NAME_KEY, $('#set-name').value);

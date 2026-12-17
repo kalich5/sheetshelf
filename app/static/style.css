@@ -63,6 +63,7 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 .card .tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
 .card .tags span { font-size: .68rem; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 6px; }
 .card .snip { font-size: .75rem; color: var(--muted); margin-top: 6px; max-height: 3.2em; overflow: hidden; }
+.card .fav { position: absolute; top: 8px; left: 8px; background: var(--ink); color: var(--gold); font-size: .85rem; border-radius: 6px; padding: 1px 6px; }
 .card .flag { position: absolute; top: 8px; right: 8px; background: var(--gold); color: var(--ink); font-size: .7rem;
   border-radius: 6px; padding: 2px 6px; font-weight: 600; }
 mark { background: var(--gold); color: inherit; border-radius: 3px; padding: 0 1px; }

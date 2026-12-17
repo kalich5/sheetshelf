@@ -134,7 +134,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | K-05 | Výchozí sada štítků (kap. 7.2), správa štítků: přidat, přejmenovat, sloučit, smazat, kategorie | M | ✅ |
 | K-06 | U každé skladby: datum nahrání, z jakého souboru a které stránky pochází | M | ✅ |
 | K-07 | Řazení: naposledy nahrané, podle názvu, podle skladatele | S | ✅ (volba v Knihovně, pamatuje se v zařízení; „ch“ se řadí pod c) |
-| K-08 | Oblíbené / naposledy hrané | C | ⬜ |
+| K-08 | Oblíbené / naposledy hrané | C | ✅ (☆ u skladby, filtr ★ Oblíbené, řazení „Naposledy hrané“; hraní bez připojení se nezapíše) |
 | K-09 | Hledání podle tóniny, obsazení, druhu (strukturovaná pole z AI) | C | ✅ (pole Tónina/Obsazení u skladby – z AI nebo ručně, filtry v Knihovně; druh = štítky; ověřeno s napodobenou AI) |
 
 ### 4.4 Detail skladby a úpravy

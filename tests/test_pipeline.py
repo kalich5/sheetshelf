@@ -358,3 +358,19 @@ def test_poznamky_pres_noty(client):
     with db() as con:
         assert con.execute("SELECT COUNT(*) FROM annotations WHERE page_id = ?", (page,)).fetchone()[0] == 0
     assert client.put(url, json={"strokes": [stroke]}).status_code == 404
+
+
+def test_oblibene_a_naposledy_hrane(client):
+    """K-08: hvězdička nemění user_edited, filtr fav=1, řazení played dává hrané dopředu."""
+    uid = upload(client, "oblibene.pdf", make_pdf([("Prvni", "a"), ("Druha", "b"), ("Treti", "c")]), split="each")
+    wait_done(client, uid)
+    a, b, c = sorted(p["id"] for p in pieces_of(client, uid))
+    assert client.patch(f"/api/pieces/{b}", json={"favorite": True}).json()["user_edited"] == 0
+    favs = client.get("/api/pieces", params={"fav": 1}).json()
+    assert [p["id"] for p in favs["items"]] == [b] and favs["items"][0]["favorite"] is True
+    client.post(f"/api/pieces/{a}/played")
+    time.sleep(1.1)  # now() má přesnost na sekundy
+    client.post(f"/api/pieces/{c}/played")
+    ids = [p["id"] for p in client.get("/api/pieces", params={"sort": "played", "limit": 500}).json()["items"]]
+    assert ids[:2] == [c, a] and b in ids[2:]
+    assert client.post("/api/pieces/999999/played").status_code == 404

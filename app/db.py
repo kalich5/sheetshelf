@@ -124,6 +124,8 @@ MIGRATIONS = [
     ("pieces", "deleted_at", "TEXT"),                      # v koši od (D-08); NULL = v knihovně
     ("pieces", "music_key", "TEXT DEFAULT ''"),            # tónina (K-09), z AI nebo ručně
     ("pieces", "instrumentation", "TEXT DEFAULT ''"),      # obsazení (K-09)
+    ("pieces", "favorite", "INTEGER DEFAULT 0"),           # oblíbená (K-08)
+    ("pieces", "played_at", "TEXT"),                       # naposledy hraná (K-08)
 ]
 
 

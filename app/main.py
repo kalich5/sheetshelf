@@ -212,13 +212,14 @@ def _summary(con, row, snippet=None):
         "needs_review": bool(row["needs_review"]), "upload_id": row["upload_id"],
         "page_count": len(pages), "first_page": pages[0]["id"] if pages else None,
         "tags": piece_tag_names(con, row["id"]), "snippet": snippet, "deleted_at": row["deleted_at"],
+        "favorite": bool(row["favorite"]), "played_at": row["played_at"],
     }
 
 
 @app.get("/api/pieces", dependencies=[Depends(auth)])
 def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0, sort: str = "new",
-                trash: int = 0, key: str = "", instr: str = ""):
-    """sort: new (naposledy nahrané), title, composer; při hledání se řadí podle shody. trash=1: obsah koše."""
+                trash: int = 0, key: str = "", instr: str = "", fav: int = 0):
+    """sort: new (naposledy nahrané), played (naposledy hrané), title, composer; fav=1: jen oblíbené; při hledání se řadí podle shody. trash=1: obsah koše."""
     tag_ids = [int(t) for t in tags.split(",") if t.strip().isdigit()]
     with db() as con:
         where, args = ["deleted_at IS NOT NULL" if trash else "deleted_at IS NULL"], []
@@ -233,6 +234,8 @@ def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, o
             args += tag_ids + [len(tag_ids)]
         if review:
             where.append("needs_review = 1")
+        if fav:
+            where.append("favorite = 1")
         wsql = (" WHERE " + " AND ".join(where)) if where else ""
         fq = _fts_query(q)
         if fq:
@@ -259,7 +262,8 @@ def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, o
                 rows = rows[offset:offset + limit]
             else:
                 total = con.execute(f"SELECT COUNT(*) FROM pieces{wsql}", args).fetchone()[0]
-                rows = con.execute(f"SELECT * FROM pieces{wsql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                played = "played_at IS NULL, played_at DESC, " if sort == "played" else ""  # nehrané na konec
+                rows = con.execute(f"SELECT * FROM pieces{wsql} ORDER BY {played}created_at DESC, id DESC LIMIT ? OFFSET ?",
                                    args + [limit, offset]).fetchall()
             items = [_summary(con, r) for r in rows]
     return {"total": total, "items": items}
@@ -300,6 +304,7 @@ class PiecePatch(BaseModel):
     instrumentation: str | None = None
     tags: list[str] | None = None
     needs_review: bool | None = None
+    favorite: bool | None = None
 
 
 @app.patch("/api/pieces/{pid}", dependencies=[Depends(auth)])
@@ -324,10 +329,21 @@ def patch_piece(pid: int, body: PiecePatch):
             edited = True
         if body.needs_review is not None:
             con.execute("UPDATE pieces SET needs_review = ? WHERE id = ?", (int(body.needs_review), pid))
+        if body.favorite is not None:  # oblíbenost není úprava metadat, user_edited nemění
+            con.execute("UPDATE pieces SET favorite = ? WHERE id = ?", (int(body.favorite), pid))
         if edited:
             con.execute("UPDATE pieces SET user_edited = 1 WHERE id = ?", (pid,))
         reindex_piece(con, pid)
     return get_piece(pid)
+
+
+@app.post("/api/pieces/{pid}/played", dependencies=[Depends(auth)])
+def mark_played(pid: int):
+    """Zapsat, že se skladba právě hraje (K-08: naposledy hrané)."""
+    with db() as con:
+        _piece_or_404(con, pid)
+        con.execute("UPDATE pieces SET played_at = ? WHERE id = ?", (now(), pid))
+    return {"ok": True}
 
 
 def _delete_page_files(pid):
@@ -709,7 +725,7 @@ def backup():
     """Záloha celé knihovny: PDF každé skladby, MusicXML a knihovna.json s metadaty (E-05)."""
     with db() as con:
         pieces = [dict(r) for r in con.execute(
-            "SELECT id, title, composer, music_key, instrumentation, notes, lyrics, created_at, upload_id FROM pieces "
+            "SELECT id, title, composer, music_key, instrumentation, favorite, notes, lyrics, created_at, upload_id FROM pieces "
             "WHERE deleted_at IS NULL ORDER BY id")]
         for p in pieces:
             p["tags"] = [r[0] for r in con.execute(
