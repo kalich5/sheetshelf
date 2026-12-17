@@ -34,7 +34,8 @@ def fake_analyze(page_id, ocr_text, tag_names):
     m = re.search(r"\[\[AI:(.+?)\]\]", ocr_text)
     return {
         "zacatek_skladby": bool(m), "nazev": m.group(1) if m else "", "skladatel": "Test Skladatel" if m else "",
-        "upravil": "", "druh": "koleda", "obsazeni": "", "tonina": "", "takt": "", "jazyk_textu": "",
+        "upravil": "", "druh": "koleda", "obsazeni": "klavír" if m else "", "tonina": "G-dur" if m else "",
+        "takt": "", "jazyk_textu": "",
         "text_pisne": "", "stitky": ["Koledy", "Štítek co neexistuje"], "popis": "",
     }
 

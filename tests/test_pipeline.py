@@ -124,6 +124,7 @@ def test_ai_rozdeli_skladbu_a_doplni_udaje(client):
     assert [(p["title"], p["page_count"]) for p in ps] == [("Narodil se Kristus Pán", 2), ("Pásli ovce Valaši", 1)]
     d = client.get(f"/api/pieces/{ps[0]['id']}").json()
     assert d["composer"] == "Test Skladatel"
+    assert (d["music_key"], d["instrumentation"]) == ("G dur", "klavír")  # K-09, „G-dur“ sjednoceno
     assert "Štítek co neexistuje" not in [t["name"] for t in d["tags"]]  # AI nezakládá nové štítky
     assert any(t["name"] == "Koledy" and t["source"] in ("ai", "auto") for t in d["tags"])
 
@@ -292,3 +293,32 @@ def test_presun_stranky(client):
     assert client.get(f"/api/pieces/{src}").status_code == 404
     assert pages(dst)[0] == a and pages(dst)[-2:] == [b, c]
     assert client.post("/api/pages/999999/move", json={"piece_id": dst}).status_code == 404
+
+
+def test_filtry_tonina_obsazeni(client):
+    """K-09: ruční tónina/obsazení, nabídka filtrů (bez skladeb v koši), filtrování seznamu, doplnění ze staré AI."""
+    import json
+    from app.db import init_db
+    uid = upload(client, "filtry.pdf", make_pdf([("Jedna", "a"), ("Dva", "b"), ("Tri", "c")]), split="each")
+    wait_done(client, uid)
+    p1, p2, p3 = sorted(p["id"] for p in pieces_of(client, uid))
+    client.patch(f"/api/pieces/{p1}", json={"music_key": "Es-dur", "instrumentation": "varhany"})
+    client.patch(f"/api/pieces/{p2}", json={"music_key": "es dur"})
+    client.patch(f"/api/pieces/{p3}", json={"music_key": "c moll"})
+    fc = client.get("/api/facets").json()
+    es = next(f for f in fc["music_key"] if f["value"].lower() == "es dur")
+    assert es["count"] >= 2 and any(f["value"] == "varhany" for f in fc["instrumentation"])
+    ids = lambda **kw: {i["id"] for i in client.get("/api/pieces", params={"limit": 500, **kw}).json()["items"]}
+    assert {p1, p2} <= ids(key="Es dur") and p3 not in ids(key="Es dur")
+    assert p1 in ids(key="es-dur", instr="Varhany") and p2 not in ids(key="es-dur", instr="Varhany")
+    client.delete(f"/api/pieces/{p3}")
+    assert not any(f["value"] == "c moll" for f in client.get("/api/facets").json()["music_key"])
+    # starší databáze: údaje se doplní z uloženého výsledku AI
+    with db() as con:
+        con.execute("UPDATE pieces SET music_key = '', instrumentation = '' WHERE id = ?", (p2,))
+        con.execute("UPDATE pages SET ai_json = ? WHERE piece_id = ?",
+                    (json.dumps({"tonina": "F  dur", "obsazeni": "zpěv a klavír"}), p2))
+        con.execute("PRAGMA user_version = 2")
+    init_db()
+    d = client.get(f"/api/pieces/{p2}").json()
+    assert (d["music_key"], d["instrumentation"]) == ("F dur", "zpěv a klavír")

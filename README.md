@@ -26,7 +26,7 @@ and is reachable from outside only through a Cloudflare tunnel with sign-in.
 | **OCR** | reads title, composer and lyrics (Czech, English, German by default); adds an invisible text layer to the PDF |
 | **AI recognition** | looks at each page: title, composer, genre, instrumentation, key, time signature, lyrics transcript, tags |
 | **Digital scores** | converts music to **MusicXML** (Audiveris), shows it in the app, download for MuseScore / Sibelius / Finale |
-| **Search** | full-text, accent-insensitive search over titles, composers, tags, notes and lyrics |
+| **Search** | full-text, accent-insensitive search over titles, composers, tags, notes and lyrics; filters by key and instrumentation (filled in by the AI, editable) |
 | **Playing on an iPad** | full-screen viewer, two pages side by side in landscape, turn pages by tap, swipe or **Bluetooth pedal** (AirTurn, PageFlip…), screen stays on |
 | **Set lists and printing** | arrange pieces / pages in order → play through on the iPad or print as a single PDF |
 | **Offline** | opened scores stay on the iPad, plus a “Save to device” button |

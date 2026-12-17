@@ -124,7 +124,7 @@ function cardHtml(p) {
 }
 
 // ------------------------------------------------------------------ knihovna
-const lib = { q: '', tags: new Set(), review: false, items: [], total: 0, sort: localStorage.getItem('notovnik.sort') || 'new' };
+const lib = { q: '', tags: new Set(), key: '', instr: '', review: false, items: [], total: 0, sort: localStorage.getItem('notovnik.sort') || 'new' };
 
 async function viewLibrary() {
   app.innerHTML = `
@@ -132,6 +132,7 @@ async function viewLibrary() {
       <input type="search" id="q" placeholder="${t('Hledat název, skladatele, text písně…')}" value="${esc(lib.q)}" autocomplete="off">
     </div>
     <div class="chips" id="tagchips"></div>
+    <div class="row" id="facets" style="gap:8px;margin:4px 0"></div>
     <div class="row" style="justify-content:space-between;margin:4px 0 12px">
       <small id="count"></small>
       <select id="sort" style="width:auto;padding:6px 10px" aria-label="${t('Řazení')}">
@@ -153,11 +154,24 @@ async function viewLibrary() {
   $('#sort').onchange = e => { lib.sort = e.target.value; localStorage.setItem('notovnik.sort', lib.sort); loadLibrary(); };
   await loadTags();
   renderTagChips();
+  renderFacets(await api('/api/facets'));
   await loadLibrary();
   const nOff = Object.keys(getOffline()).length;
   if (nOff && $('#off-link')) $('#off-link').innerHTML = `<a class="btn small" href="#/offline">📴 ${t('V zařízení ({n})', { n: nOff })}</a>`;
   const st = await api('/api/stats');
   if (st.trash && $('#trash-link')) $('#trash-link').innerHTML = `<a class="btn small" href="#/kos">🗑 ${t('Koš ({n})', { n: st.trash })}</a>`;
+}
+
+// K-09: filtry podle tóniny a obsazení (jen když nějaké skladby ty údaje mají)
+function renderFacets(fc) {
+  const sel = (id, label, list, cur) => list.length || cur ? `
+    <select id="${id}" style="width:auto;padding:6px 10px" aria-label="${label}">
+      <option value="">${label}: ${t('vše')}</option>
+      ${list.map(f => `<option value="${esc(f.value)}" ${cur.toLowerCase() === f.value.toLowerCase() ? 'selected' : ''}>${esc(f.value)} (${f.count})</option>`).join('')}
+    </select>` : '';
+  $('#facets').innerHTML = sel('f-key', t('Tónina'), fc.music_key, lib.key) + sel('f-instr', t('Obsazení'), fc.instrumentation, lib.instr);
+  if ($('#f-key')) $('#f-key').onchange = e => { lib.key = e.target.value; loadLibrary(); };
+  if ($('#f-instr')) $('#f-instr').onchange = e => { lib.instr = e.target.value; loadLibrary(); };
 }
 
 function renderTagChips() {
@@ -172,14 +186,14 @@ function renderTagChips() {
 }
 
 async function loadLibrary(append = false) {
-  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), sort: lib.sort, limit: 60, offset: append ? lib.items.length : 0 });
+  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), key: lib.key, instr: lib.instr, sort: lib.sort, limit: 60, offset: append ? lib.items.length : 0 });
   const res = await api('/api/pieces?' + params);
   lib.items = append ? lib.items.concat(res.items) : res.items;
   lib.total = res.total;
   const box = $('#results');
   if (!box) return;
   box.innerHTML = lib.items.map(cardHtml).join('') ||
-    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
+    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size || lib.key || lib.instr ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
   $('#count').textContent = lib.total ? plural(lib.total, 'skladba', 'skladby', 'skladeb') : '';
   $('#sort').disabled = !!lib.q;  // při hledání se řadí podle shody
   $('#more').innerHTML = lib.items.length < lib.total ? `<button class="btn">${t('Načíst další')}</button>` : '';
@@ -196,6 +210,10 @@ async function viewPiece(id) {
     <a class="back" href="javascript:history.back()">‹ ${t('Zpět')}</a>
     <input class="title-input" id="f-title" type="text" value="${esc(p.title)}" placeholder="${t('Název skladby')}">
     <input class="composer-input" id="f-composer" type="text" value="${esc(p.composer)}" placeholder="${t('Skladatel / autor')}">
+    <div class="row" style="gap:4px;flex-wrap:nowrap">
+      <input class="composer-input" id="f-key" type="text" value="${esc(p.music_key || '')}" placeholder="${t('Tónina')}" aria-label="${t('Tónina')}">
+      <input class="composer-input" id="f-instr" type="text" value="${esc(p.instrumentation || '')}" placeholder="${t('Obsazení')}" aria-label="${t('Obsazení')}">
+    </div>
     <div class="tag-editor" id="tag-editor"></div>
     <div class="row actions">
       <button class="btn primary" id="a-play">▶ ${t('Hrát')}</button>
@@ -241,7 +259,7 @@ async function viewPiece(id) {
 
   // --- ukládání polí
   const save = async patch => { await api('/api/pieces/' + id, { method: 'PATCH', json: patch }); toast(t('Uloženo')); };
-  for (const [sel, key] of [['#f-title', 'title'], ['#f-composer', 'composer'], ['#f-notes', 'notes'], ['#f-lyrics', 'lyrics']]) {
+  for (const [sel, key] of [['#f-title', 'title'], ['#f-composer', 'composer'], ['#f-key', 'music_key'], ['#f-instr', 'instrumentation'], ['#f-notes', 'notes'], ['#f-lyrics', 'lyrics']]) {
     const el = $(sel); let orig = el.value;
     el.addEventListener('change', () => { if (el.value !== orig) { orig = el.value; save({ [key]: el.value }); } });
   }

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import ai, cfaccess, config, omr, processing
 from .tagging import norm
-from .db import (add_piece_tag, cleanup_empty_pieces, db, file_sha256, get_or_create_tag, init_db, now,
+from .db import (add_piece_tag, cleanup_empty_pieces, clean_field, db, file_sha256, get_or_create_tag, init_db, now,
                  piece_tag_names, reindex_piece)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -217,11 +217,16 @@ def _summary(con, row, snippet=None):
 
 @app.get("/api/pieces", dependencies=[Depends(auth)])
 def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0, sort: str = "new",
-                trash: int = 0):
+                trash: int = 0, key: str = "", instr: str = ""):
     """sort: new (naposledy nahrané), title, composer; při hledání se řadí podle shody. trash=1: obsah koše."""
     tag_ids = [int(t) for t in tags.split(",") if t.strip().isdigit()]
     with db() as con:
         where, args = ["deleted_at IS NOT NULL" if trash else "deleted_at IS NULL"], []
+        # shortcut: lower() v SQLite mění jen ASCII – u tónin/obsazení od AI to stačí
+        for col, val in (("music_key", key), ("instrumentation", instr)):
+            if val.strip():
+                where.append(f"lower({col}) = lower(?)")
+                args.append(clean_field(val))
         if tag_ids:
             where.append(f"id IN (SELECT piece_id FROM piece_tags WHERE tag_id IN ({','.join('?' * len(tag_ids))}) "
                          f"GROUP BY piece_id HAVING COUNT(*) = ?)")
@@ -291,6 +296,8 @@ class PiecePatch(BaseModel):
     composer: str | None = None
     notes: str | None = None
     lyrics: str | None = None
+    music_key: str | None = None
+    instrumentation: str | None = None
     tags: list[str] | None = None
     needs_review: bool | None = None
 
@@ -300,10 +307,11 @@ def patch_piece(pid: int, body: PiecePatch):
     with db() as con:
         _piece_or_404(con, pid)
         edited = False
-        for field in ("title", "composer", "notes", "lyrics"):
+        for field in ("title", "composer", "notes", "lyrics", "music_key", "instrumentation"):
             v = getattr(body, field)
             if v is not None:
-                con.execute(f"UPDATE pieces SET {field} = ? WHERE id = ?", (v.strip(), pid))
+                v = clean_field(v) if field in ("music_key", "instrumentation") else v.strip()
+                con.execute(f"UPDATE pieces SET {field} = ? WHERE id = ?", (v, pid))
                 edited = True
         if body.tags is not None:
             want = {t.strip().lower(): t.strip() for t in body.tags if t.strip()}
@@ -548,6 +556,16 @@ def page_pdf(page_id: int):
     return _page_file(processing.page_pdf(page_id))
 
 
+@app.get("/api/facets", dependencies=[Depends(auth)])
+def facets():
+    """K-09: hodnoty pro filtry tóniny a obsazení (jen skladby v knihovně, nejčastější první)."""
+    with db() as con:
+        return {col: [{"value": r[0], "count": r[1]} for r in con.execute(
+            f"SELECT MAX({col}), COUNT(*) FROM pieces WHERE deleted_at IS NULL AND {col} != '' "
+            f"GROUP BY lower({col}) ORDER BY COUNT(*) DESC, lower({col})")]
+            for col in ("music_key", "instrumentation")}
+
+
 # ------------------------------------------------------------------ uložené sestavy (E-04)
 class SetItem(BaseModel):
     k: str = Field(pattern=r"^[sp]\d+$")
@@ -643,7 +661,8 @@ def backup():
     """Záloha celé knihovny: PDF každé skladby, MusicXML a knihovna.json s metadaty (E-05)."""
     with db() as con:
         pieces = [dict(r) for r in con.execute(
-            "SELECT id, title, composer, notes, lyrics, created_at, upload_id FROM pieces WHERE deleted_at IS NULL ORDER BY id")]
+            "SELECT id, title, composer, music_key, instrumentation, notes, lyrics, created_at, upload_id FROM pieces "
+            "WHERE deleted_at IS NULL ORDER BY id")]
         for p in pieces:
             p["tags"] = [r[0] for r in con.execute(
                 "SELECT t.name FROM tags t JOIN piece_tags pt ON pt.tag_id = t.id WHERE pt.piece_id = ? ORDER BY t.name",

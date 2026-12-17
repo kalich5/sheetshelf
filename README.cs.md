@@ -22,7 +22,7 @@ Jazyk obsahu (výchozí štítky, automatické štítky, odpovědi AI) se nastav
 | **OCR** | přečte název, skladatele, text písně (čeština, angličtina, němčina); do PDF přidá neviditelnou textovou vrstvu |
 | **AI rozpoznání** | podívá se na stránku: název, skladatel, druh (koleda, lidová, klasika…), obsazení, tónina, takt, přepis textu písně, štítky |
 | **Digitální noty** | převod not do **MusicXML** (Audiveris), zobrazení přímo v aplikaci, stažení do MuseScore / Sibelia / Finale |
-| **Hledání** | fulltext bez diakritiky přes názvy, skladatele, štítky, poznámky i text písně („ticha noc“, „marianin“) |
+| **Hledání** | fulltext bez diakritiky přes názvy, skladatele, štítky, poznámky i text písně („ticha noc“, „marianin“); filtry podle tóniny a obsazení (doplní AI, jdou opravit) |
 | **Hraní na iPadu** | celoobrazovkový prohlížeč, na šířku dvojstrana, otáčení klepnutím, swipem nebo **pedálem** (AirTurn, PageFlip…), displej nezhasíná |
 | **Sestavy a tisk** | poskládej skladby / stránky do pořadí → přehrát na iPadu nebo vytisknout jako jedno PDF |
 | **Offline** | otevřené noty zůstanou v iPadu, tlačítko „Uložit do zařízení“ |

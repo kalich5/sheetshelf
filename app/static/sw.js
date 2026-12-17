@@ -1,5 +1,5 @@
 // Service worker: aplikace funguje i bez připojení u not, které už byly otevřené / uložené offline.
-const SHELL = 'notovnik-shell-v11';
+const SHELL = 'notovnik-shell-v12';
 const FILES = 'notovnik-files-v1';  // stejné názvy používá app.js (offline skladby)
 const API = 'notovnik-api-v1';
 const SHELL_URLS = ['/', '/static/i18n.js', '/static/app.js', '/static/style.css', '/manifest.webmanifest',

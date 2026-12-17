@@ -117,7 +117,14 @@ MIGRATIONS = [
     ("pieces", "lyrics", "TEXT DEFAULT ''"),
     ("uploads", "hashes", "TEXT DEFAULT '[]'"),           # SHA-256 nahraných souborů (detekce duplicit)
     ("pieces", "deleted_at", "TEXT"),                      # v koši od (D-08); NULL = v knihovně
+    ("pieces", "music_key", "TEXT DEFAULT ''"),            # tónina (K-09), z AI nebo ručně
+    ("pieces", "instrumentation", "TEXT DEFAULT ''"),      # obsazení (K-09)
 ]
+
+
+def clean_field(s):
+    """Tónina / obsazení pro filtry: „G-dur“ i „G  dur“ → „G dur“."""
+    return " ".join(str(s or "").replace("-", " ").split())[:60]
 
 
 def file_sha256(fileobj):
@@ -152,6 +159,16 @@ def init_db():
                             hashes.append(file_sha256(fh))
                 con.execute("UPDATE uploads SET hashes = ? WHERE id = ?", (json.dumps(hashes), r["id"]))
             con.execute("PRAGMA user_version = 2")
+        # verze 3: tónina a obsazení z už uložených výsledků AI (první stránka skladby)
+        if con.execute("PRAGMA user_version").fetchone()[0] < 3:
+            for r in con.execute(
+                    "SELECT pc.id, (SELECT ai_json FROM pages WHERE piece_id = pc.id AND ai_json IS NOT NULL "
+                    "ORDER BY position LIMIT 1) AS j FROM pieces pc WHERE music_key = '' AND instrumentation = ''"
+            ).fetchall():
+                d = json.loads(r["j"] or "{}")
+                con.execute("UPDATE pieces SET music_key = ?, instrumentation = ? WHERE id = ?",
+                            (clean_field(d.get("tonina")), clean_field(d.get("obsazeni")), r["id"]))
+            con.execute("PRAGMA user_version = 3")
 
 
 def get_or_create_tag(con, name, category=""):

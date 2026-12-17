@@ -17,7 +17,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .db import add_piece_tag, dehyphen, db, reindex_piece
+from .db import clean_field, add_piece_tag, dehyphen, db, reindex_piece
 from .tagging import auto_tags, tag_name
 
 log = logging.getLogger("notovnik.ai")
@@ -246,6 +246,8 @@ def apply_upload(con, upload_id):
             con.execute("UPDATE pieces SET title = ? WHERE id = ?", (first["nazev"].strip()[:120], piece["id"]))
         if first.get("skladatel", "").strip():
             con.execute("UPDATE pieces SET composer = ? WHERE id = ?", (first["skladatel"].strip()[:120], piece["id"]))
+        con.execute("UPDATE pieces SET music_key = ?, instrumentation = ? WHERE id = ?",
+                    (clean_field(first.get("tonina")), clean_field(first.get("obsazeni")), piece["id"]))
         labels = {"druh": "Druh", "obsazeni": "Obsazení", "tonina": "Tónina", "takt": "Takt",
                   "upravil": "Úprava", "jazyk_textu": "Jazyk textu"}
         if config.CONTENT_LANG == "en":
