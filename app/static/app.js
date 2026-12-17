@@ -438,7 +438,8 @@ async function viewOffline() {
 }
 
 // ------------------------------------------------------------------ prohlížeč (hraní)
-const viewer = { ids: [], i: 0, title: '', lock: null };
+// half = půlstránkový režim (pamatuje se v zařízení), split = právě je vidět půl další stránky
+const viewer = { ids: [], i: 0, title: '', lock: null, half: localStorage.getItem('notovnik.pulstrana') === '1', split: false };
 const vEl = $('#viewer');
 
 function twoUp() { return window.innerWidth > window.innerHeight && window.innerWidth >= 700; }
@@ -446,25 +447,38 @@ function renderViewer() {
   const two = twoUp() && viewer.ids.length > 1;
   const step = two ? 2 : 1;
   if (two && viewer.i % 2) viewer.i -= 1;           // dvojstrana vždy od liché stránky
+  if (two) viewer.split = false;                    // na šířku se půlstránky nepoužívají
   const shown = viewer.ids.slice(viewer.i, viewer.i + step);
   const box = $('.v-pages', vEl);
   box.classList.toggle('two', two);
-  box.innerHTML = shown.map(id => `<img src="${imgUrl(id)}" alt="">`).join('');
+  box.innerHTML = viewer.split
+    ? `<div class="v-split"><img src="${imgUrl(shown[0])}" alt=""><img class="v-top" src="${imgUrl(viewer.ids[viewer.i + 1])}" alt=""></div>`
+    : shown.map(id => `<img src="${imgUrl(id)}" alt="">`).join('');
   $('.v-title', vEl).textContent = viewer.title;
+  const half = $('.v-half', vEl);
+  half.hidden = two || viewer.ids.length < 2;
+  half.setAttribute('aria-pressed', viewer.half);
   const last = viewer.i + shown.length;
-  $('.v-count', vEl).textContent = shown.length > 1 ? `${viewer.i + 1}–${last} / ${viewer.ids.length}` : `${viewer.i + 1} / ${viewer.ids.length}`;
+  $('.v-count', vEl).textContent = viewer.split ? `${viewer.i + 1}½ / ${viewer.ids.length}`
+    : shown.length > 1 ? `${viewer.i + 1}–${last} / ${viewer.ids.length}` : `${viewer.i + 1} / ${viewer.ids.length}`;
   // přednačtení dalších stránek
   viewer.ids.slice(last, last + step).forEach(id => { const im = new Image(); im.src = imgUrl(id); });
 }
 function vStep(dir) {
   const step = twoUp() && viewer.ids.length > 1 ? 2 : 1;
+  if (viewer.half && step === 1) {
+    // dopředu: celá stránka → půl další → celá další; dozadu: z půlky zpět na celou aktuální
+    if (dir > 0 && !viewer.split && viewer.i + 1 < viewer.ids.length) { viewer.split = true; renderViewer(); return; }
+    if (dir < 0 && viewer.split) { viewer.split = false; renderViewer(); return; }
+    if (dir > 0 && viewer.split) { viewer.split = false; viewer.i += 1; renderViewer(); return; }
+  }
   const n = viewer.i + dir * step;
   if (n < 0 || n >= viewer.ids.length) return;
   viewer.i = n; renderViewer();
 }
 async function openViewer(ids, start, title) {
   if (!ids.length) return;
-  Object.assign(viewer, { ids, i: start || 0, title: title || '' });
+  Object.assign(viewer, { ids, i: start || 0, title: title || '', split: false });
   vEl.hidden = false; vEl.classList.remove('clean');
   setTimeout(() => vEl.classList.add('clean'), 2000);
   renderViewer();
@@ -478,6 +492,12 @@ $('.v-close', vEl).onclick = closeViewer;
 $('.v-prev', vEl).onclick = () => vStep(-1);
 $('.v-next', vEl).onclick = () => vStep(1);
 $('.v-mid', vEl).onclick = () => vEl.classList.toggle('clean');
+$('.v-half', vEl).onclick = () => {
+  viewer.half = !viewer.half; viewer.split = false;
+  localStorage.setItem('notovnik.pulstrana', viewer.half ? '1' : '0');
+  toast(viewer.half ? t('Půlstránkové listování zapnuto') : t('Půlstránkové listování vypnuto'));
+  renderViewer();
+};
 let touchX = null;
 vEl.addEventListener('touchstart', e => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
 vEl.addEventListener('touchend', e => {
