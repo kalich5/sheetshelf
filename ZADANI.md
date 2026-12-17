@@ -103,7 +103,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | F-07 | Velké soubory (sborníky 100+ stran, 200 MB) – nahrání nesmí spadnout, zpracování běží na pozadí | M | ✅ |
 | F-08 | Originál se vždy uchová beze změny (lze ho stáhnout) | M | ✅ |
 | F-09 | Detekce duplicit – upozornit, když se nahraje stejné PDF / stejná stránka znovu | C | 🟡 (stejný soubor se nenahraje a aplikace upozorní; stejná stránka v jiném souboru / nová fotka téže stránky ⬜) |
-| F-10 | Fronta nahrávání při výpadku sítě (odeslat, až bude připojení) | C | ⬜ |
+| F-10 | Fronta nahrávání při výpadku sítě (odeslat, až bude připojení) | C | ✅ (čeká v IndexedDB zařízení, odešle se při startu, návratu do aplikace nebo obnovení sítě – jen s otevřenou aplikací; na iPhonu neověřeno) |
 
 ### 4.2 Zpracování na serveru
 

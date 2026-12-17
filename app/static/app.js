@@ -711,6 +711,76 @@ $$('.v-tools button', vEl).forEach(b => b.onclick = () => {
   $$('.v-tools button', vEl).forEach(x => x.classList.toggle('on', x === b));
 });
 
+// ------------------------------------------------------------------ fronta nahrávání bez sítě (F-10)
+// Soubory čekají v IndexedDB zařízení a odešlou se, až bude server dostupný.
+// shortcut: iOS neumí Background Sync, odesílá se jen při otevřené aplikaci (start, návrat do ní, obnovení sítě)
+const qdb = () => new Promise((ok, err) => {
+  const r = indexedDB.open('notovnik', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('fronta', { keyPath: 'id', autoIncrement: true });
+  r.onsuccess = () => ok(r.result); r.onerror = () => err(r.error);
+});
+const qStore = async (mode, fn) => {
+  const d = await qdb();
+  return new Promise((ok, err) => {
+    const tx = d.transaction('fronta', mode), req = fn(tx.objectStore('fronta'));
+    tx.oncomplete = () => ok(req.result); tx.onerror = () => err(tx.error);
+  });
+};
+const queueAll = () => window.indexedDB ? qStore('readonly', s => s.getAll()) : Promise.resolve([]);
+const queueAdd = item => qStore('readwrite', s => s.add(item));
+const queueDrop = id => qStore('readwrite', s => s.delete(id));
+
+function sendUpload(item, onprogress) {  // → {status, body}; status 0 = síť / server nedostupný
+  return new Promise(ok => {
+    const fd = new FormData();
+    item.files.forEach(f => fd.append('files', f, f.name));
+    fd.append('split', item.split); fd.append('merge', item.merge); fd.append('tags', item.tags);
+    const xhr = new XMLHttpRequest();
+    if (onprogress) xhr.upload.onprogress = e => { if (e.lengthComputable) onprogress(100 * e.loaded / e.total); };
+    xhr.onload = () => {
+      let body = null;
+      try { body = JSON.parse(xhr.responseText); } catch (e) { /* HTML z proxy */ }
+      ok({ status: xhr.status === 200 && !body ? 0 : xhr.status, body });  // 200 bez JSON = cizí stránka (přihlášení / proxy)
+    };
+    xhr.onerror = () => ok({ status: 0 });
+    xhr.open('POST', '/api/upload'); xhr.send(fd);
+  });
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine) return;
+  flushing = true;
+  let sent = 0;
+  try {
+    for (const item of await queueAll()) {
+      const r = await sendUpload(item);
+      if (r.status === 401) { showLogin(); break; }
+      if (r.status !== 200) break;  // pořád nedostupné (nebo chyba) – zůstane ve frontě, jde zrušit ručně
+      await queueDrop(item.id); sent++;
+    }
+  } catch (e) { /* IndexedDB nedostupná */ } finally { flushing = false; }
+  if (sent) { toast(t('Odeslány noty, které čekaly v zařízení: {n}', { n: sent })); refreshBadges(); }
+  renderQueue();
+}
+window.addEventListener('online', flushQueue);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQueue(); });
+
+async function renderQueue() {
+  const box = $('#queue');
+  if (!box) return;
+  const items = await queueAll().catch(() => []);
+  box.innerHTML = items.length ? `<h2>⏳ ${t('Čeká na odeslání ({n})', { n: items.length })}</h2>
+    ${items.map(it => `<div class="row" style="justify-content:space-between;gap:8px;margin:4px 0">
+      <small>${fmtDate(it.added)} · ${esc(it.files.map(f => f.name).join(', '))}</small>
+      <button class="btn small" data-q="${it.id}" aria-label="${t('Zrušit odeslání')}">✕</button></div>`).join('')}
+    <button class="btn" id="q-send">${t('Odeslat teď')}</button>` : '';
+  $$('[data-q]', box).forEach(b => b.onclick = async () => {
+    if (confirm(t('Zrušit odeslání? Soubory se ze zařízení smažou.'))) { await queueDrop(+b.dataset.q); renderQueue(); }
+  });
+  if ($('#q-send')) $('#q-send').onclick = flushQueue;
+}
+
 // ------------------------------------------------------------------ nahrávání
 async function viewUpload() {
   await loadTags();
@@ -743,6 +813,7 @@ async function viewUpload() {
     <div class="row" style="margin-top:22px"><button class="btn primary" id="go" disabled>${t('Nahrát')}</button></div>
     <progress id="prog" value="0" max="100" hidden style="margin-top:12px"></progress>
     <div id="up-result"></div>
+    <div id="queue"></div>
 
     <div class="tip"><b>${t('Fotky:')}</b> ${t('server je sám srovná (perspektiva, náklon), odstraní stín a přečte text. Stačí fotit shora, celý list v záběru, ideálně na tmavším stole.')}<br><br>
       <b>${t('Tip pro iPhone:')}</b> ${t('stažené PDF (z mailu, Safari, WhatsAppu…) jde poslat rovnou přes')}
@@ -776,33 +847,33 @@ async function viewUpload() {
   };
   $('#cam').onchange = e => addFiles(e.target);
   $('#files').onchange = e => addFiles(e.target);
-  $('#go').onclick = () => {
-    const fd = new FormData();
-    picked.forEach(f => fd.append('files', f, f.name));
-    fd.append('split', $('input[name=split]:checked').value);
-    fd.append('merge', $('#merge').checked ? 'auto' : '0');
-    fd.append('tags', [...chosen].join(','));
+  $('#go').onclick = async () => {
+    const item = { files: [...picked], split: $('input[name=split]:checked').value, merge: $('#merge').checked ? 'auto' : '0',
+      tags: [...chosen].join(','), added: new Date().toISOString() };
     const sent = picked.length;
-    const xhr = new XMLHttpRequest();
     const prog = $('#prog'); prog.hidden = false; $('#go').disabled = true;
-    xhr.upload.onprogress = e => { if (e.lengthComputable) prog.value = 100 * e.loaded / e.total; };
-    xhr.onload = () => {
-      prog.hidden = true;
-      if (xhr.status === 401) return showLogin();
-      if (xhr.status !== 200) { toast(t('Nahrání selhalo ({n})', { n: xhr.status })); $('#go').disabled = false; return; }
-      const r = JSON.parse(xhr.responseText);
-      const dup = r.duplicates || [];
-      const n = sent - r.skipped.length - dup.length;  // zprávu skládá klient, aby byla v jazyce zařízení
-      let msg = !n ? '' : r.uploads.length === 1 && n > 1 ? t('Nahráno: {n} jako jedna skladba.', { n: plural(n, 'fotka', 'fotky', 'fotek') }) : t('Nahráno souborů: {n}.', { n });
-      if (r.skipped.length) msg += ' ' + t('Přeskočeno (nepodporovaný formát): {files}', { files: r.skipped.join(', ') });
-      if (dup.length) msg += ' ' + t('Už je v knihovně, nenahráno: {files}', { files: dup.map(d => d.file === d.existing ? d.file : `${d.file} (= ${d.existing})`).join(', ') });
-      $('#up-result').innerHTML = `<div class="info">${n ? '✓' : '⚠'} ${esc(msg.trim())}${n ? ` ${t('Server teď vše zpracuje – výsledek najdeš v')} <a href="#/kontrola">${t('Ke kontrole')}</a>.` : ''}</div>`;
-      picked.length = 0; renderPicked(); refreshBadges();
-    };
-    xhr.onerror = () => { prog.hidden = true; $('#go').disabled = false; toast(t('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.')); };
-    xhr.open('POST', '/api/upload');
-    xhr.send(fd);
+    const r = navigator.onLine ? await sendUpload(item, v => { prog.value = v; }) : { status: 0 };
+    prog.hidden = true;
+    if (r.status === 0) {  // bez sítě / server nedostupný → počká v zařízení (F-10)
+      try { await queueAdd(item); } catch (e) {
+        $('#go').disabled = false; return toast(t('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.'));
+      }
+      $('#up-result').innerHTML = `<div class="info">⏳ ${t('Server teď není dostupný – noty počkají v zařízení a odešlou se samy, až bude připojení.')}</div>`;
+      picked.length = 0; renderPicked(); renderQueue();
+      return;
+    }
+    if (r.status === 401) return showLogin();
+    if (r.status !== 200) { toast(t('Nahrání selhalo ({n})', { n: r.status })); $('#go').disabled = false; return; }
+    const res = r.body;
+    const dup = res.duplicates || [];
+    const n = sent - res.skipped.length - dup.length;  // zprávu skládá klient, aby byla v jazyce zařízení
+    let msg = !n ? '' : res.uploads.length === 1 && n > 1 ? t('Nahráno: {n} jako jedna skladba.', { n: plural(n, 'fotka', 'fotky', 'fotek') }) : t('Nahráno souborů: {n}.', { n });
+    if (res.skipped.length) msg += ' ' + t('Přeskočeno (nepodporovaný formát): {files}', { files: res.skipped.join(', ') });
+    if (dup.length) msg += ' ' + t('Už je v knihovně, nenahráno: {files}', { files: dup.map(d => d.file === d.existing ? d.file : `${d.file} (= ${d.existing})`).join(', ') });
+    $('#up-result').innerHTML = `<div class="info">${n ? '✓' : '⚠'} ${esc(msg.trim())}${n ? ` ${t('Server teď vše zpracuje – výsledek najdeš v')} <a href="#/kontrola">${t('Ke kontrole')}</a>.` : ''}</div>`;
+    picked.length = 0; renderPicked(); refreshBadges();
   };
+  renderQueue();
 }
 
 // ------------------------------------------------------------------ ke kontrole
@@ -1008,4 +1079,5 @@ async function viewTags() {
   } catch (e) { /* offline – zkusíme z cache */ }
   route();
   refreshBadges();
+  flushQueue();  // noty, které čekaly bez sítě
 })();
