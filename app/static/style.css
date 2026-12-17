@@ -139,6 +139,18 @@ progress { width: 100%; height: 10px; }
 .v-split::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed #b9a89a; z-index: 1; }
 .v-half { background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 2px 10px; font-size: 1rem; cursor: pointer; }
 .v-half[aria-pressed="true"] { background: #fff; color: #2b2622; }
+.v-draw { background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 2px 10px; font-size: 1rem; cursor: pointer; }
+.v-draw[aria-pressed="true"] { background: #fff; color: #2b2622; }
+/* poznámky přes noty (H-08) */
+.v-pages { position: relative; }
+.v-ann { position: absolute; pointer-events: none; z-index: 1; }
+#viewer.drawing .v-ann { pointer-events: auto; touch-action: none; z-index: 4; cursor: crosshair; }
+#viewer.drawing .v-zone { display: none; }
+.v-tools { position: absolute; bottom: calc(14px + var(--safe-b)); left: 50%; transform: translateX(-50%); z-index: 5;
+  display: flex; gap: 4px; padding: 6px 8px; border-radius: 14px; background: rgba(43,38,34,.92); }
+.v-tools[hidden] { display: none; }
+.v-tools button { background: none; border: 0; color: #fff; font-size: 1.3rem; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; }
+.v-tools button.on { background: rgba(255,255,255,.22); }
 .v-zone { position: absolute; top: 0; bottom: 0; z-index: 2; }
 .v-prev { left: 0; width: 30%; } .v-mid { left: 30%; width: 40%; } .v-next { right: 0; width: 30%; }
 

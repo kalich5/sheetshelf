@@ -31,11 +31,20 @@
     <span class="v-title"></span>
     <span class="v-count"></span>
     <button class="v-half" aria-label="Půlstránkové listování" aria-pressed="false">½</button>
+    <button class="v-draw" aria-label="Poznámky do not" aria-pressed="false">✎</button>
   </div>
   <div class="v-pages"></div>
   <div class="v-zone v-prev" aria-label="Předchozí"></div>
   <div class="v-zone v-mid"></div>
   <div class="v-zone v-next" aria-label="Další"></div>
+  <div class="v-tools" hidden>
+    <button class="on" data-pen="#1d4ed8" aria-label="Modré pero" style="color:#60a5fa">●</button>
+    <button data-pen="#dc2626" aria-label="Červené pero" style="color:#f87171">●</button>
+    <button data-pen="#111111" aria-label="Černé pero" style="color:#d6d3d1">●</button>
+    <button data-tool="erase" aria-label="Guma">⌫</button>
+    <button data-tool="undo" aria-label="Krok zpět">↶</button>
+    <button data-tool="done" aria-label="Hotovo">✓</button>
+  </div>
 </div>
 
 <div id="login" hidden>

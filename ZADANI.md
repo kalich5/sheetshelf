@@ -161,7 +161,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | H-05 | Hraní celé sestavy plynule (skladba za skladbou) | M | ✅ |
 | H-06 | Ostré zobrazení na Retina displeji (rozlišení stránek ≥ 200 DPI) | M | ✅ |
 | H-07 | Offline přístup k vybraným skladbám (S8) | S | ✅ (uložené + 20 naposledy hraných; obrazovka „V zařízení“; ukládání ověřeno v prohlížeči, skutečný iPad bez sítě neověřen) |
-| H-08 | Poznámky / značky přes noty (prstoklad, dýchání) | C | ⬜ |
+| H-08 | Poznámky / značky přes noty (prstoklad, dýchání) | C | ✅ (✎ v prohlížeči: 3 pera, guma, krok zpět; uložené na serveru u stránky; v tisku PDF zatím nejsou; Apple Pencil neověřen) |
 | H-09 | Režim půl stránky (posun o polovinu, aby šlo číst dopředu) | C | ✅ (tlačítko ½ v prohlížeči, na výšku; pamatuje se v zařízení) |
 
 ### 4.6 Sestava, tisk a export
@@ -398,7 +398,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M5 – Digitální noty** | Audiveris → MusicXML, zobrazení a stažení | ✅ |
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
 | **M7 – Pohodlí** | offline skladby na iPadu (H-07) ✅, sestavy na serveru (E-04) ✅, řazení (K-07) ✅, duplicity (F-09) 🟡, záloha (E-05) ✅, koš (D-08) ✅ | 🟡 |
-| **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09) ✅, přesun stránek (D-07) ✅, filtry tónina/obsazení (K-09) ✅ | ⬜ |
+| **M8 – Nadstavba** | poznámky přes noty (H-08) ✅, půlstránkové listování (H-09) ✅, přesun stránek (D-07) ✅, filtry tónina/obsazení (K-09) ✅ | ✅ |
 | **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka (`CONTENT_LANG`) ✅, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | ✅ (anglický AI prompt neověřen proti skutečnému API) |
 
 ---

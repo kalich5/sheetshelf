@@ -322,3 +322,32 @@ def test_filtry_tonina_obsazeni(client):
     init_db()
     d = client.get(f"/api/pieces/{p2}").json()
     assert (d["music_key"], d["instrumentation"]) == ("F dur", "zpěv a klavír")
+
+
+def test_poznamky_pres_noty(client):
+    """H-08: uložit, načíst, otočit se stránkou, kontrola vstupu, v záloze, smazání se stránkou."""
+    import io
+    import json
+    import zipfile
+    uid = upload(client, "poznamky.pdf", make_pdf([("Prstoklad", "a")]), split="one")
+    wait_done(client, uid)
+    pid = pieces_of(client, uid)[0]["id"]
+    page = client.get(f"/api/pieces/{pid}").json()["pages"][0]["id"]
+    url = f"/api/pages/{page}/annotations"
+    assert client.get(url).json() == {"strokes": []}
+    stroke = {"c": "#1d4ed8", "w": 0.004, "p": [[0.1, 0.2], [0.3, 0.4]]}
+    assert client.put(url, json={"strokes": [stroke]}).status_code == 200
+    assert client.get(url).json()["strokes"] == [stroke]
+    assert client.put(url, json={"strokes": [{**stroke, "c": "red; x"}]}).status_code == 422
+    client.post(f"/api/pages/{page}/rotate", json={"deg": 90})
+    assert client.get(url).json()["strokes"][0]["p"] == [[0.8, 0.1], [0.6, 0.3]]  # (x, y) → (1 − y, x)
+    with zipfile.ZipFile(io.BytesIO(client.get("/api/backup.zip").content)) as z:
+        meta = json.loads(z.read("knihovna.json"))
+    assert next(p for p in meta["pieces"] if p["id"] == pid)["annotations"]["1"][0]["c"] == "#1d4ed8"
+    client.put(url, json={"strokes": []})
+    assert client.get(url).json() == {"strokes": []}
+    client.put(url, json={"strokes": [stroke]})
+    client.delete(f"/api/pages/{page}")
+    with db() as con:
+        assert con.execute("SELECT COUNT(*) FROM annotations WHERE page_id = ?", (page,)).fetchone()[0] == 0
+    assert client.put(url, json={"strokes": [stroke]}).status_code == 404

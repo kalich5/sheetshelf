@@ -484,6 +484,51 @@ def rotate(page_id: int, body: RotateBody):
     processing.rotate_page(page_id, body.deg)
     with db() as con:
         omr.invalidate(con, pg["piece_id"])
+        r = con.execute("SELECT strokes FROM annotations WHERE page_id = ?", (page_id,)).fetchone()
+        if r:  # poznámky se otočí se stránkou
+            con.execute("UPDATE annotations SET strokes = ? WHERE page_id = ?",
+                        (json.dumps(_rotate_strokes(json.loads(r["strokes"]), body.deg)), page_id))
+    return {"ok": True}
+
+
+def _rotate_strokes(strokes, deg):
+    """Otočení o deg po směru hodinových ručiček: (x, y) → (1 − y, x) za každých 90°."""
+    # shortcut: šířka čáry je podíl šířky stránky, po otočení na šířku je o poměr stran silnější – zatím nevadí
+    for _ in range((deg // 90) % 4):
+        for s in strokes:
+            s["p"] = [[round(1 - y, 4), x] for x, y in s["p"]]
+    return strokes
+
+
+# ------------------------------------------------------------------ poznámky přes noty (H-08)
+class Stroke(BaseModel):
+    c: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    w: float = Field(gt=0, le=0.05)
+    p: list[tuple[float, float]] = Field(min_length=1, max_length=5000)
+
+
+class AnnotationBody(BaseModel):
+    strokes: list[Stroke] = Field(max_length=2000)
+
+
+@app.get("/api/pages/{page_id}/annotations", dependencies=[Depends(auth)])
+def get_annotations(page_id: int):
+    with db() as con:
+        r = con.execute("SELECT strokes FROM annotations WHERE page_id = ?", (page_id,)).fetchone()
+    return {"strokes": json.loads(r["strokes"]) if r else []}
+
+
+@app.put("/api/pages/{page_id}/annotations", dependencies=[Depends(auth)])
+def put_annotations(page_id: int, body: AnnotationBody):
+    with db() as con:
+        if not con.execute("SELECT 1 FROM pages WHERE id = ?", (page_id,)).fetchone():
+            raise HTTPException(404, "Stránka neexistuje")
+        if body.strokes:
+            con.execute("INSERT INTO annotations(page_id, strokes, updated_at) VALUES(?, ?, ?) "
+                        "ON CONFLICT(page_id) DO UPDATE SET strokes = excluded.strokes, updated_at = excluded.updated_at",
+                        (page_id, json.dumps([s.model_dump() for s in body.strokes]), now()))
+        else:
+            con.execute("DELETE FROM annotations WHERE page_id = ?", (page_id,))
     return {"ok": True}
 
 
@@ -669,6 +714,10 @@ def backup():
                 (p["id"],))]
             p["page_ids"] = [r[0] for r in con.execute(
                 "SELECT id FROM pages WHERE piece_id = ? ORDER BY position", (p["id"],))]
+            notes = {str(i + 1): json.loads(r[0]) for i, pid in enumerate(p["page_ids"]) for r in con.execute(
+                "SELECT strokes FROM annotations WHERE page_id = ?", (pid,))}
+            if notes:
+                p["annotations"] = notes  # číslo stránky ve skladbě → tahy
             up = con.execute("SELECT filename, uploaded_at FROM uploads WHERE id = ?", (p.pop("upload_id"),)).fetchone()
             p["source_file"], p["uploaded_at"] = (up["filename"], up["uploaded_at"]) if up else ("", "")
             name = _zip_name(p["id"], p["title"])

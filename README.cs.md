@@ -109,7 +109,7 @@ Po úpravě `.env` vždy: `docker compose up -d`.
 3. Při prvním spuštění z plochy se přihlas ještě jednou. Aplikace na ploše má vlastní přihlášení, oddělené od Safari.
 
 **Hraní:** ▶ Hrát → klepnutí vpravo/vlevo nebo swipe otáčí stránky, uprostřed se zobrazí lišta.
-Na šířku se ukazuje dvojstrana. Bluetooth pedál funguje rovnou (posílá šipky / PageDown). Na výšku tlačítko **½** zapne půlstránkové listování: první otočení vymění jen horní polovinu za začátek další stránky, takže jde číst dopředu a dohrát tu aktuální.
+Na šířku se ukazuje dvojstrana. Bluetooth pedál funguje rovnou (posílá šipky / PageDown). Tlačítkem **✎** jde do not kreslit prstem nebo Apple Pencilem (prstoklad, nádechy): tři pera, guma a krok zpět. Poznámky se ukládají na server ke stránce, takže jsou na všech zařízeních; do tištěného PDF se zatím nedostanou. Na výšku tlačítko **½** zapne půlstránkové listování: první otočení vymění jen horní polovinu za začátek další stránky, takže jde číst dopředu a dohrát tu aktuální.
 
 **Focení not:** Nahrát → 📷 Vyfotit stránku (postupně všechny stránky) → Nahrát.
 Foť shora, celý list v záběru, ideálně na tmavším podkladu. Zbytek udělá server.

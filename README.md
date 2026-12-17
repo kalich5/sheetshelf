@@ -115,7 +115,7 @@ After editing `.env`, always run: `docker compose up -d`.
 3. Sign in once more on the first launch from the home screen – the home-screen app has its own sign-in, separate from Safari.
 
 **Playing:** ▶ Play → tap right/left or swipe to turn pages; a tap in the middle shows the toolbar.
-Landscape shows two pages side by side. A Bluetooth pedal works out of the box (it sends arrow keys / PageDown). In portrait, the **½** button turns on half-page turns: the first turn replaces only the top half with the start of the next page, so you can read ahead while finishing the current one.
+Landscape shows two pages side by side. A Bluetooth pedal works out of the box (it sends arrow keys / PageDown). The **✎** button lets you draw on the page with a finger or Apple Pencil (fingering, breath marks): three pens, an eraser and undo. Annotations are stored on the server with the page, so they show on every device; they are not part of the printed PDF yet. In portrait, the **½** button turns on half-page turns: the first turn replaces only the top half with the start of the next page, so you can read ahead while finishing the current one.
 
 **Photographing music:** Upload → 📷 Take photo (one page after another) → Upload.
 Shoot from above with the whole page in frame, ideally on a darker surface. The server does the rest.

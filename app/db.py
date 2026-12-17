@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS piece_tags(
   source TEXT DEFAULT 'user',            -- user | auto | ai
   PRIMARY KEY(piece_id, tag_id)
 );
+CREATE TABLE IF NOT EXISTS annotations(   -- poznámky přes noty (H-08), patří ke stránce
+  page_id INTEGER PRIMARY KEY,
+  strokes TEXT NOT NULL,                 -- JSON [{c: barva, w: šířka, p: [[x, y]]}], souřadnice 0–1
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS setlists(      -- uložené sestavy (E-04), sdílené mezi zařízeními
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -246,3 +251,4 @@ def cleanup_empty_pieces(con):
         con.execute("DELETE FROM piece_tags WHERE piece_id = ?", (pid,))
         con.execute("DELETE FROM search_fts WHERE piece_id = ?", (pid,))
         con.execute("DELETE FROM pieces WHERE id = ?", (pid,))
+    con.execute("DELETE FROM annotations WHERE page_id NOT IN (SELECT id FROM pages)")

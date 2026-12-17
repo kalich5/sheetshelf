@@ -453,7 +453,11 @@ async function saveOffline(pieces, auto = false) {
   const off = getOffline();
   let ok = 0;
   for (const p of pieces) {
-    for (const pg of p.pages) { if (await add(files, imgUrl(pg))) ok++; await add(files, imgUrl(pg, true)); }
+    for (const pg of p.pages) {
+      if (await add(files, imgUrl(pg))) ok++;
+      await add(files, imgUrl(pg, true));
+      await add(apiCache, `/api/pages/${pg}/annotations`);  // poznámky přes noty
+    }
     if (!p.id) continue;
     await add(apiCache, '/api/pieces/' + p.id);
     off[p.id] = { title: p.title, pages: p.pages, at: new Date().toISOString(), auto: auto && (!off[p.id] || off[p.id].auto) };
@@ -522,6 +526,7 @@ function renderViewer() {
   half.hidden = two || viewer.ids.length < 2;
   half.setAttribute('aria-pressed', viewer.half);
   const last = viewer.i + shown.length;
+  annPlace();
   $('.v-count', vEl).textContent = viewer.split ? `${viewer.i + 1}½ / ${viewer.ids.length}`
     : shown.length > 1 ? `${viewer.i + 1}–${last} / ${viewer.ids.length}` : `${viewer.i + 1} / ${viewer.ids.length}`;
   // přednačtení dalších stránek
@@ -529,7 +534,7 @@ function renderViewer() {
 }
 function vStep(dir) {
   const step = twoUp() && viewer.ids.length > 1 ? 2 : 1;
-  if (viewer.half && step === 1) {
+  if (viewer.half && step === 1 && !vEl.classList.contains('drawing')) {
     // dopředu: celá stránka → půl další → celá další; dozadu: z půlky zpět na celou aktuální
     if (dir > 0 && !viewer.split && viewer.i + 1 < viewer.ids.length) { viewer.split = true; renderViewer(); return; }
     if (dir < 0 && viewer.split) { viewer.split = false; renderViewer(); return; }
@@ -542,12 +547,14 @@ function vStep(dir) {
 async function openViewer(ids, start, title) {
   if (!ids.length) return;
   Object.assign(viewer, { ids, i: start || 0, title: title || '', split: false });
+  ann.cache = {};  // poznámky mohly přibýt na jiném zařízení
   vEl.hidden = false; vEl.classList.remove('clean');
   setTimeout(() => vEl.classList.add('clean'), 2000);
   renderViewer();
   try { if ('wakeLock' in navigator) viewer.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* nepodporováno */ }
 }
 function closeViewer() {
+  annMode(false);
   vEl.hidden = true;
   if (viewer.lock) { viewer.lock.release().catch(() => {}); viewer.lock = null; }
 }
@@ -564,7 +571,7 @@ $('.v-half', vEl).onclick = () => {
 let touchX = null;
 vEl.addEventListener('touchstart', e => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
 vEl.addEventListener('touchend', e => {
-  if (touchX === null) return;
+  if (touchX === null || vEl.classList.contains('drawing')) return;  // při kreslení se neotáčí
   const dx = e.changedTouches[0].clientX - touchX;
   if (Math.abs(dx) > 60) vStep(dx < 0 ? 1 : -1);
   touchX = null;
@@ -574,13 +581,122 @@ document.addEventListener('keydown', e => {
   if (vEl.hidden) return;
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); vStep(1); }
   else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); vStep(-1); }
-  else if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'Escape') vEl.classList.contains('drawing') ? annMode(false) : closeViewer();
 });
 window.addEventListener('resize', () => { if (!vEl.hidden) renderViewer(); });
 document.addEventListener('visibilitychange', async () => {
   if (!vEl.hidden && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
     try { viewer.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* nic */ }
   }
+});
+
+// ------------------------------------------------------------------ poznámky přes noty (H-08)
+// tah = {c: barva, w: šířka (podíl šířky stránky), p: [[x, y]] (podíl šířky / výšky stránky)}
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ann = { cache: {}, pen: '#1d4ed8', tool: 'pen', undo: [], timers: {} };
+async function annLoad(id) {
+  if (!ann.cache[id]) {
+    const d = await fetch(`/api/pages/${id}/annotations`, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null, () => null);
+    ann.cache[id] = ann.cache[id] || (d ? d.strokes : []);
+  }
+  return ann.cache[id];
+}
+const annPath = (st, H) => 'M' + (st.p.length === 1 ? [st.p[0], st.p[0]] : st.p)
+  .map(([x, y]) => `${(x * 1000).toFixed(1)} ${(y * H).toFixed(1)}`).join(' L');
+const annEl = (st, H) => `<path d="${annPath(st, H)}" fill="none" stroke="${st.c}" stroke-width="${(st.w * 1000).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+function annDraw(svg) { svg.innerHTML = (ann.cache[svg.dataset.page] || []).map(st => annEl(st, svg._H)).join(''); }
+
+// SVG přesně přes obrázek stránky (img má object-fit: contain, takže se počítá skutečný obdélník)
+function annPlace() {
+  const box = $('.v-pages', vEl);
+  const imgs = $$('img', box);
+  const ids = viewer.split ? [viewer.ids[viewer.i], viewer.ids[viewer.i + 1]] : viewer.ids.slice(viewer.i, viewer.i + imgs.length);
+  imgs.forEach((img, k) => {
+    const place = async () => {
+      await annLoad(ids[k]);
+      if (!img.isConnected || !img.naturalWidth) return;
+      const b = img.getBoundingClientRect(), o = box.getBoundingClientRect();
+      const s = Math.min(b.width / img.naturalWidth, b.height / img.naturalHeight);
+      const w = img.naturalWidth * s, h = img.naturalHeight * s;
+      const svg = document.createElementNS(SVGNS, 'svg');
+      svg.classList.add('v-ann');
+      svg.dataset.page = ids[k];
+      svg._H = 1000 * img.naturalHeight / img.naturalWidth;
+      svg.setAttribute('viewBox', `0 0 1000 ${svg._H}`);
+      Object.assign(svg.style, { left: `${b.left - o.left + (b.width - w) / 2}px`, top: `${b.top - o.top + (b.height - h) / 2}px`, width: `${w}px`, height: `${h}px` });
+      if (viewer.split) svg.style.clipPath = k === 0 ? 'inset(50% 0 0 0)' : 'inset(0 0 50% 0)';  // dole aktuální, nahoře další
+      annDraw(svg);
+      annBind(svg);
+      box.appendChild(svg);
+    };
+    img.complete ? place() : img.addEventListener('load', place, { once: true });
+  });
+}
+
+function annBind(svg) {
+  const id = +svg.dataset.page;
+  let cur = null;
+  const pt = e => { const r = svg.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(4), +((e.clientY - r.top) / r.height).toFixed(4)]; };
+  svg.addEventListener('pointerdown', e => {
+    if (!vEl.classList.contains('drawing')) return;
+    e.preventDefault();
+    svg.setPointerCapture(e.pointerId);
+    if (ann.tool === 'erase') { cur = 'erase'; annErase(svg, pt(e)); return; }
+    cur = { c: ann.pen, w: 0.004, p: [pt(e)] };
+    ann.cache[id].push(cur);
+    ann.undo.push({ id, add: cur });
+    svg.insertAdjacentHTML('beforeend', annEl(cur, svg._H));
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!cur) return;
+    if (cur === 'erase') { annErase(svg, pt(e)); return; }
+    cur.p.push(pt(e));
+    svg.lastElementChild.setAttribute('d', annPath(cur, svg._H));
+  });
+  const end = () => { if (cur) annSave(id); cur = null; };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+}
+
+function annErase(svg, [x, y]) {
+  const id = +svg.dataset.page, strokes = ann.cache[id], ry = svg._H / 1000;
+  const i = strokes.findIndex(st => st.p.some(([a, b]) => Math.hypot(a - x, (b - y) * ry) < 0.02));
+  if (i < 0) return;
+  ann.undo.push({ id, del: strokes[i], at: i });
+  strokes.splice(i, 1);
+  annDraw(svg);
+}
+
+function annUndo() {
+  const u = ann.undo.pop();
+  if (!u || !ann.cache[u.id]) return;
+  const strokes = ann.cache[u.id];
+  if (u.add) strokes.splice(strokes.indexOf(u.add), 1); else strokes.splice(u.at, 0, u.del);
+  $$('.v-ann', vEl).filter(s => +s.dataset.page === u.id).forEach(annDraw);
+  annSave(u.id);
+}
+
+function annSave(id) {
+  const strokes = ann.cache[id];
+  clearTimeout(ann.timers[id]);
+  ann.timers[id] = setTimeout(() => api(`/api/pages/${id}/annotations`, { method: 'PUT', json: { strokes } }).catch(() => {}), 600);
+}
+
+function annMode(on) {
+  vEl.classList.toggle('drawing', on);
+  $('.v-tools', vEl).hidden = !on;
+  $('.v-draw', vEl).setAttribute('aria-pressed', on);
+  if (!on) { ann.undo = []; return; }
+  vEl.classList.remove('clean');
+  if (viewer.split) { viewer.split = false; renderViewer(); }  // kreslí se na celé stránky
+}
+$('.v-draw', vEl).onclick = () => annMode(!vEl.classList.contains('drawing'));
+$$('.v-tools button', vEl).forEach(b => b.onclick = () => {
+  const tool = b.dataset.tool;
+  if (tool === 'undo') return annUndo();
+  if (tool === 'done') return annMode(false);
+  if (b.dataset.pen) { ann.pen = b.dataset.pen; ann.tool = 'pen'; } else ann.tool = tool;
+  $$('.v-tools button', vEl).forEach(x => x.classList.toggle('on', x === b));
 });
 
 // ------------------------------------------------------------------ nahrávání
