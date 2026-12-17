@@ -7,8 +7,9 @@ reads the music, splits songbooks into pieces, tags them and makes them searchab
 iPad and printable. It runs on your own server, is used from an iPad and iPhone as an app (PWA),
 and is reachable from outside only through a Cloudflare tunnel with sign-in.
 
-> **Language:** the app's interface is currently **Czech only** (in Czech it is called **Notovník**).
-> English translations are planned – see milestone M9 in [ZADANI.md](ZADANI.md) (project spec, in Czech).
+> **Language:** the app's interface follows the device language – Czech on a Czech device (where it is called
+> **Notovník**), English everywhere else. The default tags and the AI's answers are still Czech; making them
+> follow a server language is planned (milestone M9 in [ZADANI.md](ZADANI.md), project spec in Czech).
 
 📱 Screenshots: [docs/ukazka](docs/ukazka/)
 
@@ -218,6 +219,7 @@ If neither `CF_ACCESS_*` nor `APP_TOKEN` is set, the app runs **unprotected**
 - `app/tagging.py`: basic keyword tags (carols, composers…)
 - `app/static/`: the iPad/iPhone app (PWA, no framework), scores rendered with OpenSheetMusicDisplay
 - data: `data/notovnik.db` (SQLite + full-text), `data/originals/`, `data/pages/`, `data/musicxml/`
+- translations: `app/static/i18n.js` (the Czech text is the key, English dictionary `EN`)
 - tests: `python -m pytest -q tests` (also run in Docker by GitHub Actions)
 
 ## License

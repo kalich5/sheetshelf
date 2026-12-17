@@ -7,8 +7,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const app = $('#app');
 const rotVer = {};                         // id stránky -> verze (po otočení se obrázek načte znovu)
 const imgUrl = (id, thumb) => `/files/${thumb ? 'thumb' : 'page'}/${id}.jpg${rotVer[id] ? '?v=' + rotVer[id] : ''}`;
-const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' }) : '';
-const plural = (n, a, b, c) => `${n} ${n === 1 ? a : n >= 2 && n <= 4 ? b : c}`;
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'numeric', year: 'numeric' }) : '';
+const plural = (n, a, b, c) => `${n} ${LANG === 'cs' ? (n === 1 ? a : n >= 2 && n <= 4 ? b : c) : t(n === 1 ? a : c)}`;
 
 // ------------------------------------------------------------------ API
 async function api(path, opts = {}) {
@@ -20,13 +20,13 @@ async function api(path, opts = {}) {
   }
   let r;
   try { r = await fetch(path, o); }
-  catch (e) { toast('Server není dostupný – jsi online?'); throw e; }
+  catch (e) { toast(t('Server není dostupný – jsi online?')); throw e; }
   // Cloudflare Access při vypršelém přihlášení přesměruje na svou přihlašovací stránku
   if (r.status === 401 || r.type === 'opaqueredirect') { if (r.type === 'opaqueredirect') me.cloudflare = true, me.password_login = false; showLogin(); throw new Error('Nepřihlášeno'); }
   if (!r.ok) {
     let m = r.statusText;
     try { m = (await r.json()).detail || m; } catch (e) { /* nic */ }
-    toast('Chyba: ' + m);
+    toast(t('Chyba: ') + t(m));
     throw new Error(m);
   }
   return (r.headers.get('content-type') || '').includes('json') ? r.json() : r;
@@ -34,10 +34,10 @@ async function api(path, opts = {}) {
 
 let toastTimer;
 function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg; t.hidden = false;
+  const el = $('#toast');
+  el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
 let me = { password_login: true, cloudflare: false };
@@ -52,7 +52,7 @@ function showLogin() {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: form.token.value }) });
     if (r.ok) { box.hidden = true; route(); refreshBadges(); }
-    else { $('.err', box).hidden = false; $('.err', box).textContent = 'Špatné heslo.'; }
+    else { $('.err', box).hidden = false; $('.err', box).textContent = t('Špatné heslo.'); }
   };
 }
 
@@ -62,8 +62,8 @@ const getSet = () => JSON.parse(localStorage.getItem(SET_KEY) || '[]');
 function saveSet(items) { localStorage.setItem(SET_KEY, JSON.stringify(items)); refreshBadges(); }
 function addToSet(item) {
   const s = getSet();
-  if (s.some(x => x.k === item.k)) { toast('Už je v sestavě'); return; }
-  s.push(item); saveSet(s); toast(`Přidáno do sestavy (${s.length})`);
+  if (s.some(x => x.k === item.k)) { toast(t('Už je v sestavě')); return; }
+  s.push(item); saveSet(s); toast(t('Přidáno do sestavy ({n})', { n: s.length }));
 }
 
 async function refreshBadges() {
@@ -107,9 +107,9 @@ async function loadTags() { allTags = await api('/api/tags'); return allTags; }
 function cardHtml(p) {
   const snip = p.snippet ? esc(p.snippet).replace(/«/g, '<mark>').replace(/»/g, '</mark>').replace(/\n/g, ' · ') : '';
   return `<a class="card" href="#/skladba/${p.id}">
-    ${p.needs_review ? '<span class="flag">nové</span>' : ''}
+    ${p.needs_review ? `<span class="flag">${t('nové')}</span>` : ''}
     ${p.first_page ? `<img loading="lazy" src="${imgUrl(p.first_page, true)}" alt="">` : '<img alt="">'}
-    <div class="meta"><b>${esc(p.title || 'Bez názvu')}</b>
+    <div class="meta"><b>${esc(p.title || t('Bez názvu'))}</b>
       <small>${esc(p.composer)}${p.composer ? ' · ' : ''}${plural(p.page_count, 'stránka', 'stránky', 'stránek')}</small>
       ${p.tags.length ? `<div class="tags">${p.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${snip ? `<div class="snip">${snip}</div>` : ''}
@@ -122,7 +122,7 @@ const lib = { q: '', tags: new Set(), review: false, items: [], total: 0 };
 async function viewLibrary() {
   app.innerHTML = `
     <div class="searchbar">
-      <input type="search" id="q" placeholder="Hledat název, skladatele, text písně…" value="${esc(lib.q)}" autocomplete="off">
+      <input type="search" id="q" placeholder="${t('Hledat název, skladatele, text písně…')}" value="${esc(lib.q)}" autocomplete="off">
     </div>
     <div class="chips" id="tagchips"></div>
     <div class="row" style="justify-content:space-between;margin:4px 0 12px">
@@ -130,10 +130,10 @@ async function viewLibrary() {
     </div>
     <div class="grid" id="results"></div>
     <div class="more" id="more"></div>`;
-  let t;
+  let timer;
   $('#q').addEventListener('input', e => {
-    clearTimeout(t);
-    t = setTimeout(() => { lib.q = e.target.value; loadLibrary(); }, 250);
+    clearTimeout(timer);
+    timer = setTimeout(() => { lib.q = e.target.value; loadLibrary(); }, 250);
   });
   await loadTags();
   renderTagChips();
@@ -159,9 +159,9 @@ async function loadLibrary(append = false) {
   const box = $('#results');
   if (!box) return;
   box.innerHTML = lib.items.map(cardHtml).join('') ||
-    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size ? 'Nic nenalezeno.' : 'Zatím tu nic není. Začni tím, že nahraješ noty. ♫'}</div>`;
+    `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
   $('#count').textContent = lib.total ? plural(lib.total, 'skladba', 'skladby', 'skladeb') : '';
-  $('#more').innerHTML = lib.items.length < lib.total ? '<button class="btn">Načíst další</button>' : '';
+  $('#more').innerHTML = lib.items.length < lib.total ? `<button class="btn">${t('Načíst další')}</button>` : '';
   const mb = $('#more button'); if (mb) mb.onclick = () => loadLibrary(true);
 }
 
@@ -172,52 +172,52 @@ async function viewPiece(id) {
   const prev = idx > 0 ? p.siblings[idx - 1] : null;
   const pageIds = p.pages.map(pg => pg.id);
   app.innerHTML = `
-    <a class="back" href="javascript:history.back()">‹ Zpět</a>
-    <input class="title-input" id="f-title" type="text" value="${esc(p.title)}" placeholder="Název skladby">
-    <input class="composer-input" id="f-composer" type="text" value="${esc(p.composer)}" placeholder="Skladatel / autor">
+    <a class="back" href="javascript:history.back()">‹ ${t('Zpět')}</a>
+    <input class="title-input" id="f-title" type="text" value="${esc(p.title)}" placeholder="${t('Název skladby')}">
+    <input class="composer-input" id="f-composer" type="text" value="${esc(p.composer)}" placeholder="${t('Skladatel / autor')}">
     <div class="tag-editor" id="tag-editor"></div>
     <div class="row actions">
-      <button class="btn primary" id="a-play">▶ Hrát</button>
-      <button class="btn" id="a-set">＋ Do sestavy</button>
-      <button class="btn" id="a-pdf">🖨 Tisk / PDF</button>
-      <button class="btn" id="a-offline">⤓ Uložit do zařízení</button>
-      ${p.ai ? '<button class="btn" id="a-ai" title="AI znovu přečte stránky a doplní název, skladatele, text a štítky">🤖 Rozpoznat znovu</button>' : ''}
-      ${p.needs_review ? '<button class="btn" id="a-ok">✓ Zkontrolováno</button>' : ''}
+      <button class="btn primary" id="a-play">▶ ${t('Hrát')}</button>
+      <button class="btn" id="a-set">＋ ${t('Do sestavy')}</button>
+      <button class="btn" id="a-pdf">🖨 ${t('Tisk / PDF')}</button>
+      <button class="btn" id="a-offline">⤓ ${t('Uložit do zařízení')}</button>
+      ${p.ai ? `<button class="btn" id="a-ai" title="${t('AI znovu přečte stránky a doplní název, skladatele, text a štítky')}">🤖 ${t('Rozpoznat znovu')}</button>` : ''}
+      ${p.needs_review ? `<button class="btn" id="a-ok">✓ ${t('Zkontrolováno')}</button>` : ''}
     </div>
-    <textarea id="f-notes" placeholder="Poznámky – tónina, obsazení, pro koho, odkud to je…">${esc(p.notes)}</textarea>
-    <details ${p.lyrics ? 'open' : ''} style="margin-top:10px"><summary>Text písně${p.lyrics ? '' : ' (zatím žádný)'}</summary>
-      <textarea id="f-lyrics" style="min-height:120px;margin-top:8px" placeholder="Text písně – doplní ho AI, nebo ho můžeš napsat/opravit sama">${esc(p.lyrics)}</textarea>
+    <textarea id="f-notes" placeholder="${t('Poznámky – tónina, obsazení, pro koho, odkud to je…')}">${esc(p.notes)}</textarea>
+    <details ${p.lyrics ? 'open' : ''} style="margin-top:10px"><summary>${t('Text písně')}${p.lyrics ? '' : ' ' + t('(zatím žádný)')}</summary>
+      <textarea id="f-lyrics" style="min-height:120px;margin-top:8px" placeholder="${t('Text písně – doplní ho AI, nebo ho můžeš napsat/opravit sama')}">${esc(p.lyrics)}</textarea>
     </details>
     <div id="omr"></div>
 
-    <h2>Stránky (${p.pages.length})</h2>
+    <h2>${t('Stránky ({n})', { n: p.pages.length })}</h2>
     <div class="pages">${p.pages.map((pg, i) => `
       <div class="pg" data-id="${pg.id}">
-        <img loading="lazy" src="${imgUrl(pg.id, true)}" data-i="${i}" alt="Stránka ${i + 1}">
-        <div class="cap">Str. ${i + 1}${pg.source_page ? ` · v souboru ${pg.source_page}` : ''}${pg.ocr_status === 'error' ? ' · OCR selhalo' : ''}</div>
+        <img loading="lazy" src="${imgUrl(pg.id, true)}" data-i="${i}" alt="${t('Stránka {n}', { n: i + 1 })}">
+        <div class="cap">${t('Str.')} ${i + 1}${pg.source_page ? ' · ' + t('v souboru {n}', { n: pg.source_page }) : ''}${pg.ocr_status === 'error' ? ' · ' + t('OCR selhalo') : ''}</div>
         <div class="tools">
-          <button data-act="rot" title="Otočit">↻</button>
-          <button data-act="split" title="Odsud začíná jiná skladba" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>✂</button>
-          <button data-act="add" title="Přidat stránku do sestavy">＋</button>
-          <button data-act="del" title="Smazat stránku">🗑</button>
+          <button data-act="rot" title="${t('Otočit')}">↻</button>
+          <button data-act="split" title="${t('Odsud začíná jiná skladba')}" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>✂</button>
+          <button data-act="add" title="${t('Přidat stránku do sestavy')}">＋</button>
+          <button data-act="del" title="${t('Smazat stránku')}">🗑</button>
         </div>
       </div>`).join('')}
     </div>
 
     <div class="info">
-      ${p.upload ? `Nahráno ${fmtDate(p.upload.uploaded_at)} ze souboru <a href="/api/uploads/${p.upload.id}/original">${esc(p.upload.filename)}</a>` : ''}
-      ${p.siblings.length > 1 ? `<div style="margin-top:8px">Ze stejného souboru: ${p.siblings.map(s =>
-        s.id === p.id ? `<b>${esc(s.title || 'Bez názvu')}</b>` : `<a href="#/skladba/${s.id}">${esc(s.title || 'Bez názvu')}</a>`).join(' · ')}</div>` : ''}
-      ${prev ? `<div style="margin-top:10px"><button class="btn small" id="a-merge">⇡ Tohle patří k „${esc(prev.title || 'předchozí')}“ – spojit</button></div>` : ''}
+      ${p.upload ? `${t('Nahráno {date} ze souboru', { date: fmtDate(p.upload.uploaded_at) })} <a href="/api/uploads/${p.upload.id}/original">${esc(p.upload.filename)}</a>` : ''}
+      ${p.siblings.length > 1 ? `<div style="margin-top:8px">${t('Ze stejného souboru:')} ${p.siblings.map(s =>
+        s.id === p.id ? `<b>${esc(s.title || t('Bez názvu'))}</b>` : `<a href="#/skladba/${s.id}">${esc(s.title || t('Bez názvu'))}</a>`).join(' · ')}</div>` : ''}
+      ${prev ? `<div style="margin-top:10px"><button class="btn small" id="a-merge">⇡ ${t('Tohle patří k „{title}“ – spojit', { title: esc(prev.title || t('předchozí')) })}</button></div>` : ''}
     </div>
 
-    <details><summary>Rozpoznaný text (OCR)</summary>
-      ${p.pages.map((pg, i) => `<p><small>Stránka ${i + 1}</small></p><pre class="ocr">${esc(pg.ocr_text || '—')}</pre>`).join('')}
+    <details><summary>${t('Rozpoznaný text (OCR)')}</summary>
+      ${p.pages.map((pg, i) => `<p><small>${t('Stránka {n}', { n: i + 1 })}</small></p><pre class="ocr">${esc(pg.ocr_text || '—')}</pre>`).join('')}
     </details>
-    <div class="row" style="margin-top:28px"><button class="btn danger" id="a-del">Smazat celou skladbu</button></div>`;
+    <div class="row" style="margin-top:28px"><button class="btn danger" id="a-del">${t('Smazat celou skladbu')}</button></div>`;
 
   // --- ukládání polí
-  const save = async patch => { await api('/api/pieces/' + id, { method: 'PATCH', json: patch }); toast('Uloženo'); };
+  const save = async patch => { await api('/api/pieces/' + id, { method: 'PATCH', json: patch }); toast(t('Uloženo')); };
   for (const [sel, key] of [['#f-title', 'title'], ['#f-composer', 'composer'], ['#f-notes', 'notes'], ['#f-lyrics', 'lyrics']]) {
     const el = $(sel); let orig = el.value;
     el.addEventListener('change', () => { if (el.value !== orig) { orig = el.value; save({ [key]: el.value }); } });
@@ -227,8 +227,8 @@ async function viewPiece(id) {
   let tags = p.tags.map(t => ({ name: t.name, source: t.source }));
   const renderTags = () => {
     const ed = $('#tag-editor');
-    ed.innerHTML = tags.map((t, i) => `<span class="chip ${t.source !== 'user' ? 'sug' : ''}" title="${t.source === 'ai' ? 'navrhla AI' : t.source === 'auto' ? 'navrženo automaticky' : ''}">${esc(t.name)}<span class="x" data-i="${i}">✕</span></span>`).join('') +
-      `<input type="text" list="taglist" placeholder="+ štítek" id="tag-in" enterkeyhint="done">
+    ed.innerHTML = tags.map((tg, i) => `<span class="chip ${tg.source !== 'user' ? 'sug' : ''}" title="${tg.source === 'ai' ? t('navrhla AI') : tg.source === 'auto' ? t('navrženo automaticky') : ''}">${esc(tg.name)}<span class="x" data-i="${i}">✕</span></span>`).join('') +
+      `<input type="text" list="taglist" placeholder="${t('+ štítek')}" id="tag-in" enterkeyhint="done">
        <datalist id="taglist">${allTags.filter(a => !tags.some(t => t.name.toLowerCase() === a.name.toLowerCase())).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist>`;
     $$('.x', ed).forEach(x => x.onclick = () => { tags.splice(+x.dataset.i, 1); commitTags(); });
     const inp = $('#tag-in');
@@ -250,23 +250,23 @@ async function viewPiece(id) {
 
   // --- akce
   $('#a-play').onclick = () => openViewer(pageIds, 0, p.title);
-  $('#a-set').onclick = () => addToSet({ k: 's' + p.id, label: p.title || 'Bez názvu', sub: plural(p.pages.length, 'stránka', 'stránky', 'stránek'), thumb: pageIds[0] });
-  $('#a-pdf').onclick = () => window.open(`/api/export.pdf?items=s${p.id}&name=${encodeURIComponent(p.title || 'noty')}`, '_blank');
+  $('#a-set').onclick = () => addToSet({ k: 's' + p.id, label: p.title || t('Bez názvu'), sub: plural(p.pages.length, 'stránka', 'stránky', 'stránek'), thumb: pageIds[0] });
+  $('#a-pdf').onclick = () => window.open(`/api/export.pdf?items=s${p.id}&name=${encodeURIComponent(p.title || t('noty'))}`, '_blank');
   $('#a-offline').onclick = () => saveOffline(pageIds);
   if ($('#a-ai')) $('#a-ai').onclick = async () => {
-    if (!confirm('AI znovu přečte všechny stránky a přepíše název, skladatele a navržené štítky. Pokračovat?')) return;
+    if (!confirm(t('AI znovu přečte všechny stránky a přepíše název, skladatele a navržené štítky. Pokračovat?'))) return;
     await api(`/api/pieces/${id}/ai`, { method: 'POST' });
-    toast('Rozpoznávám… výsledek se objeví za chvíli'); renderOmr(id, p);
+    toast(t('Rozpoznávám… výsledek se objeví za chvíli')); renderOmr(id, p);
   };
   renderOmr(id, p);
   if ($('#a-ok')) $('#a-ok').onclick = async () => { await save({ needs_review: false }); refreshBadges(); $('#a-ok').remove(); };
   if ($('#a-merge')) $('#a-merge').onclick = async () => {
     await api(`/api/pieces/${prev.id}/merge`, { method: 'POST', json: { other_id: p.id } });
-    toast('Spojeno'); location.replace('#/skladba/' + prev.id);
+    toast(t('Spojeno')); location.replace('#/skladba/' + prev.id);
   };
   $('#a-del').onclick = async () => {
-    if (!confirm(`Opravdu smazat „${p.title}“ (${p.pages.length} str.)? Původní nahraný soubor zůstane uložený.`)) return;
-    await api('/api/pieces/' + id, { method: 'DELETE' }); toast('Smazáno'); refreshBadges(); history.back();
+    if (!confirm(t('Opravdu smazat „{title}“ ({n} str.)? Původní nahraný soubor zůstane uložený.', { title: p.title, n: p.pages.length }))) return;
+    await api('/api/pieces/' + id, { method: 'DELETE' }); toast(t('Smazáno')); refreshBadges(); history.back();
   };
   $$('.pg img').forEach(img => img.onclick = () => openViewer(pageIds, +img.dataset.i, p.title));
   $$('.pg .tools button').forEach(b => b.onclick = async () => {
@@ -277,14 +277,14 @@ async function viewPiece(id) {
       rotVer[pid] = Date.now();
       b.closest('.pg').querySelector('img').src = imgUrl(pid, true);
     } else if (act === 'split') {
-      if (!confirm('Od této stránky začíná jiná skladba? Stránky odsud dál se přesunou do nové skladby.')) return;
+      if (!confirm(t('Od této stránky začíná jiná skladba? Stránky odsud dál se přesunou do nové skladby.'))) return;
       const r = await api(`/api/pieces/${id}/split`, { method: 'POST', json: { page_id: pid } });
-      toast('Rozděleno – pojmenuj novou skladbu'); location.hash = '#/skladba/' + r.new_piece;
+      toast(t('Rozděleno – pojmenuj novou skladbu')); location.hash = '#/skladba/' + r.new_piece;
     } else if (act === 'add') {
       const i = pageIds.indexOf(pid);
-      addToSet({ k: 'p' + pid, label: `${p.title || 'Bez názvu'} – str. ${i + 1}`, sub: '1 stránka', thumb: pid });
+      addToSet({ k: 'p' + pid, label: `${p.title || t('Bez názvu')} – ${t('str.')} ${i + 1}`, sub: plural(1, 'stránka', 'stránky', 'stránek'), thumb: pid });
     } else if (act === 'del') {
-      if (!confirm('Smazat tuto stránku?')) return;
+      if (!confirm(t('Smazat tuto stránku?'))) return;
       await api('/api/pages/' + pid, { method: 'DELETE' });
       if (p.pages.length === 1) { history.back(); } else { viewPiece(id); }
     }
@@ -307,26 +307,25 @@ async function renderOmr(id, p) {
   if (!box || (!p.omr_enabled && !p.musicxml.length)) return;
   const st = p.omr_status;
   const aiBusy = p.pages.some(pg => pg.ai_status === 'pending') && p.ai;
-  let html = '<h2>Digitální noty <small>(MusicXML)</small></h2><div class="info">';
+  let html = `<h2>${t('Digitální noty')} <small>(MusicXML)</small></h2><div class="info">`;
   if (p.musicxml.length) {
-    html += `<p style="margin-top:0">Noty jsou převedené do digitální podoby. Soubor otevřeš v MuseScore, Sibeliu, Finale…
-      (přehrát, transponovat, upravit). <small>Převod je automatický – u složitých nebo ručně psaných not může obsahovat chyby.</small></p>
+    html += `<p style="margin-top:0">${t('Noty jsou převedené do digitální podoby. Soubor otevřeš v MuseScore, Sibeliu, Finale… (přehrát, transponovat, upravit).')} <small>${t('Převod je automatický – u složitých nebo ručně psaných not může obsahovat chyby.')}</small></p>
       <div class="row">${p.musicxml.map(f => `
-        <button class="btn small" data-show="${esc(f)}">👁 Zobrazit${p.musicxml.length > 1 ? ' ' + esc(f) : ''}</button>
-        <a class="btn small" href="/files/omr/${id}/${encodeURIComponent(f)}" download="${esc((p.title || 'noty') + (p.musicxml.length > 1 ? '-' + f : '.mxl'))}">⤓ Stáhnout .mxl</a>`).join('')}
-        <button class="btn small" id="omr-redo">↻ Převést znovu</button></div>
+        <button class="btn small" data-show="${esc(f)}">👁 ${t('Zobrazit')}${p.musicxml.length > 1 ? ' ' + esc(f) : ''}</button>
+        <a class="btn small" href="/files/omr/${id}/${encodeURIComponent(f)}" download="${esc((p.title || t('noty')) + (p.musicxml.length > 1 ? '-' + f : '.mxl'))}">⤓ ${t('Stáhnout .mxl')}</a>`).join('')}
+        <button class="btn small" id="omr-redo">↻ ${t('Převést znovu')}</button></div>
       <div id="osmd" style="margin-top:12px;background:#fff;overflow-x:auto"></div>`;
   } else if (st === 'error') {
-    html += `Noty se nepodařilo převést. <small>${esc(p.omr_error || '')}</small>
-      <div class="row" style="margin-top:8px"><button class="btn small" id="omr-redo">↻ Zkusit znovu</button></div>`;
+    html += `${t('Noty se nepodařilo převést.')} <small>${esc(p.omr_error || '')}</small>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="omr-redo">↻ ${t('Zkusit znovu')}</button></div>`;
   } else if (st === 'pending' || st === 'running') {
-    html += `⏳ ${aiBusy ? 'AI čte stránky, pak se noty převedou do digitální podoby…' : st === 'running' ? 'Převádím noty do digitální podoby (může trvat i pár minut)…' : 'Čeká na převod do digitální podoby…'}`;
+    html += `⏳ ${aiBusy ? t('AI čte stránky, pak se noty převedou do digitální podoby…') : st === 'running' ? t('Převádím noty do digitální podoby (může trvat i pár minut)…') : t('Čeká na převod do digitální podoby…')}`;
   } else {
-    html += 'Převod do digitální podoby je vypnutý.';
+    html += t('Převod do digitální podoby je vypnutý.');
   }
   box.innerHTML = html + '</div>';
   $$('[data-show]', box).forEach(b => b.onclick = async () => {
-    const div = $('#osmd'); div.innerHTML = '<p class="muted" style="padding:10px">Vykresluji noty…</p>';
+    const div = $('#osmd'); div.innerHTML = `<p class="muted" style="padding:10px">${t('Vykresluji noty…')}</p>`;
     try {
       await loadOsmd();
       const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay(div, { autoResize: true, backend: 'svg', drawTitle: false, drawPartNames: false, drawCredits: false });
@@ -334,7 +333,7 @@ async function renderOmr(id, p) {
       div.innerHTML = '';
       await osmd.load(blob);
       osmd.render();
-    } catch (e) { div.innerHTML = '<p class="err" style="padding:10px">Noty se nepodařilo zobrazit.</p>'; console.error(e); }
+    } catch (e) { div.innerHTML = `<p class="err" style="padding:10px">${t('Noty se nepodařilo zobrazit.')}</p>`; console.error(e); }
   });
   if ($('#omr-redo')) $('#omr-redo').onclick = async () => {
     await api(`/api/pieces/${id}/omr`, { method: 'POST' }); p.omr_status = 'pending'; p.musicxml = []; renderOmr(id, p);
@@ -351,12 +350,12 @@ async function renderOmr(id, p) {
 }
 
 async function saveOffline(pageIds) {
-  toast('Ukládám…');
+  toast(t('Ukládám…'));
   let ok = 0;
   for (const pid of pageIds) {
     try { const r = await fetch(imgUrl(pid), { credentials: 'same-origin' }); if (r.ok) ok++; } catch (e) { /* nic */ }
   }
-  toast(`Uloženo do zařízení: ${plural(ok, 'stránka', 'stránky', 'stránek')}`);
+  toast(t('Uloženo do zařízení: {n}', { n: plural(ok, 'stránka', 'stránky', 'stránek') }));
 }
 
 // ------------------------------------------------------------------ prohlížeč (hraní)
@@ -429,36 +428,35 @@ async function viewUpload() {
   const picked = [];                                  // vybrané soubory a fotky
   const isImg = f => (f.type || '').startsWith('image/') || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name);
   app.innerHTML = `
-    <h1>Nahrát noty</h1>
+    <h1>${t('Nahrát noty')}</h1>
     <div class="row" style="gap:12px">
-      <label class="drop" style="flex:1;min-width:150px"><div class="big">📷</div><b>Vyfotit stránku</b><br>
-        <small>Foť stránky postupně, jednu po druhé</small>
+      <label class="drop" style="flex:1;min-width:150px"><div class="big">📷</div><b>${t('Vyfotit stránku')}</b><br>
+        <small>${t('Foť stránky postupně, jednu po druhé')}</small>
         <input type="file" id="cam" accept="image/*" capture="environment"></label>
-      <label class="drop" style="flex:1;min-width:150px"><div class="big">📄</div><b>Vybrat soubory</b><br>
-        <small>PDF nebo fotky z Fotek či Souborů</small>
+      <label class="drop" style="flex:1;min-width:150px"><div class="big">📄</div><b>${t('Vybrat soubory')}</b><br>
+        <small>${t('PDF nebo fotky z Fotek či Souborů')}</small>
         <input type="file" id="files" multiple accept="application/pdf,.pdf,image/*,.heic"></label>
     </div>
     <div class="picked" id="picked"></div>
     <label class="opt" id="merge-opt" hidden><input type="checkbox" id="merge" checked>
-      <span><b>Spojit fotky do jednoho souboru</b><br><small>Fotky jsou stránky stejných not (pořadí jako výše).</small></span></label>
+      <span><b>${t('Spojit fotky do jednoho souboru')}</b><br><small>${t('Fotky jsou stránky stejných not (pořadí jako výše).')}</small></span></label>
 
-    <h2>Co je v souboru?</h2>
-    <label class="opt"><input type="radio" name="split" value="auto" checked><span><b>Rozpoznat automaticky</b><br><small>Server najde nadpisy a rozdělí soubor na jednotlivé skladby.</small></span></label>
-    <label class="opt"><input type="radio" name="split" value="one"><span><b>Jedna skladba</b><br><small>Všechny stránky patří k sobě.</small></span></label>
-    <label class="opt"><input type="radio" name="split" value="each"><span><b>Každá stránka zvlášť</b><br><small>Např. sbírka jednostránkových písniček.</small></span></label>
+    <h2>${t('Co je v souboru?')}</h2>
+    <label class="opt"><input type="radio" name="split" value="auto" checked><span><b>${t('Rozpoznat automaticky')}</b><br><small>${t('Server najde nadpisy a rozdělí soubor na jednotlivé skladby.')}</small></span></label>
+    <label class="opt"><input type="radio" name="split" value="one"><span><b>${t('Jedna skladba')}</b><br><small>${t('Všechny stránky patří k sobě.')}</small></span></label>
+    <label class="opt"><input type="radio" name="split" value="each"><span><b>${t('Každá stránka zvlášť')}</b><br><small>${t('Např. sbírka jednostránkových písniček.')}</small></span></label>
 
-    <h2>Štítky <small>(nepovinné, server přidá další sám)</small></h2>
+    <h2>${t('Štítky')} <small>${t('(nepovinné, server přidá další sám)')}</small></h2>
     <div class="chips wrap" id="up-tags"></div>
-    <input type="text" id="up-newtag" placeholder="Jiný štítek… (Enter)" style="max-width:280px">
+    <input type="text" id="up-newtag" placeholder="${t('Jiný štítek… (Enter)')}" style="max-width:280px">
 
-    <div class="row" style="margin-top:22px"><button class="btn primary" id="go" disabled>Nahrát</button></div>
+    <div class="row" style="margin-top:22px"><button class="btn primary" id="go" disabled>${t('Nahrát')}</button></div>
     <progress id="prog" value="0" max="100" hidden style="margin-top:12px"></progress>
     <div id="up-result"></div>
 
-    <div class="tip"><b>Fotky:</b> server je sám srovná (perspektiva, náklon), odstraní stín a přečte text.
-      Stačí fotit shora, celý list v záběru, ideálně na tmavším stole.<br><br>
-      <b>Tip pro iPhone:</b> stažené PDF (z mailu, Safari, WhatsAppu…) jde poslat rovnou přes
-      <b>Sdílet → „Do Notovníku“</b> (zkratka, viz návod).</div>`;
+    <div class="tip"><b>${t('Fotky:')}</b> ${t('server je sám srovná (perspektiva, náklon), odstraní stín a přečte text. Stačí fotit shora, celý list v záběru, ideálně na tmavším stole.')}<br><br>
+      <b>${t('Tip pro iPhone:')}</b> ${t('stažené PDF (z mailu, Safari, WhatsAppu…) jde poslat rovnou přes')}
+      <b>${t('Sdílet → „Do Notovníku“')}</b> ${t('(zkratka, viz návod).')}</div>`;
   const renderChips = () => {
     $('#up-tags').innerHTML = allTags.map(t => `<button class="chip ${chosen.has(t.name) ? 'on' : ''}" data-n="${esc(t.name)}">${esc(t.name)}</button>`).join('') +
       [...chosen].filter(n => !allTags.some(t => t.name === n)).map(n => `<button class="chip on" data-n="${esc(n)}">${esc(n)}</button>`).join('');
@@ -476,7 +474,7 @@ async function viewUpload() {
     const imgs = picked.filter(isImg).length;
     $('#merge-opt').hidden = imgs < 2;
     $('#go').disabled = !picked.length;
-    $('#go').textContent = picked.length ? `Nahrát (${picked.length})` : 'Nahrát';
+    $('#go').textContent = picked.length ? t('Nahrát ({n})', { n: picked.length }) : t('Nahrát');
   };
   const addFiles = input => {
     [...input.files].forEach((f, i) => {
@@ -494,18 +492,22 @@ async function viewUpload() {
     fd.append('split', $('input[name=split]:checked').value);
     fd.append('merge', $('#merge').checked ? 'auto' : '0');
     fd.append('tags', [...chosen].join(','));
+    const sent = picked.length;
     const xhr = new XMLHttpRequest();
     const prog = $('#prog'); prog.hidden = false; $('#go').disabled = true;
     xhr.upload.onprogress = e => { if (e.lengthComputable) prog.value = 100 * e.loaded / e.total; };
     xhr.onload = () => {
       prog.hidden = true;
       if (xhr.status === 401) return showLogin();
-      if (xhr.status !== 200) { toast('Nahrání selhalo (' + xhr.status + ')'); $('#go').disabled = false; return; }
+      if (xhr.status !== 200) { toast(t('Nahrání selhalo ({n})', { n: xhr.status })); $('#go').disabled = false; return; }
       const r = JSON.parse(xhr.responseText);
-      $('#up-result').innerHTML = `<div class="info">✓ ${esc(r.zprava)} Server teď vše zpracuje – výsledek najdeš v <a href="#/kontrola">Ke kontrole</a>.</div>`;
+      const n = sent - r.skipped.length;  // zprávu skládá klient, aby byla v jazyce zařízení
+      let msg = r.uploads.length === 1 && n > 1 ? t('Nahráno: {n} jako jedna skladba.', { n: plural(n, 'fotka', 'fotky', 'fotek') }) : t('Nahráno souborů: {n}.', { n });
+      if (r.skipped.length) msg += ' ' + t('Přeskočeno (nepodporovaný formát): {files}', { files: r.skipped.join(', ') });
+      $('#up-result').innerHTML = `<div class="info">✓ ${esc(msg)} ${t('Server teď vše zpracuje – výsledek najdeš v')} <a href="#/kontrola">${t('Ke kontrole')}</a>.</div>`;
       picked.length = 0; renderPicked(); refreshBadges();
     };
-    xhr.onerror = () => { prog.hidden = true; $('#go').disabled = false; toast('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.'); };
+    xhr.onerror = () => { prog.hidden = true; $('#go').disabled = false; toast(t('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.')); };
     xhr.open('POST', '/api/upload');
     xhr.send(fd);
   };
@@ -517,18 +519,18 @@ async function viewReview() {
   const [ups, rev, st] = await Promise.all([api('/api/uploads?limit=15'), api('/api/pieces?review=1&limit=200'), api('/api/stats')]);
   if (location.hash !== '#/kontrola') return;
   app.innerHTML = `
-    <h1>Ke kontrole</h1>
-    <p class="muted">Nově nahrané skladby. Zkontroluj název a štítky, případně rozděl nebo spoj stránky.</p>
-    ${rev.items.length ? `<div class="row" style="margin-bottom:12px"><button class="btn small" id="all-ok">✓ Označit vše jako zkontrolované</button></div>` : ''}
-    <div class="grid">${rev.items.map(cardHtml).join('') || '<div class="empty" style="grid-column:1/-1">Vše zkontrolováno 👍</div>'}</div>
-    <h2>Poslední nahrávání ${st.ai && st.ai_pending ? `<small>· AI ještě zpracovává ${plural(st.ai_pending, 'stránku', 'stránky', 'stránek')}</small>` : ''}</h2>
+    <h1>${t('Ke kontrole')}</h1>
+    <p class="muted">${t('Nově nahrané skladby. Zkontroluj název a štítky, případně rozděl nebo spoj stránky.')}</p>
+    ${rev.items.length ? `<div class="row" style="margin-bottom:12px"><button class="btn small" id="all-ok">✓ ${t('Označit vše jako zkontrolované')}</button></div>` : ''}
+    <div class="grid">${rev.items.map(cardHtml).join('') || `<div class="empty" style="grid-column:1/-1">${t('Vše zkontrolováno 👍')}</div>`}</div>
+    <h2>${t('Poslední nahrávání')} ${st.ai && st.ai_pending ? `<small>· ${t('AI ještě zpracovává {n}', { n: plural(st.ai_pending, 'stránku', 'stránky', 'stránek') })}</small>` : ''}</h2>
     <div class="list">${ups.map(u => `
       <div class="li"><div class="grow"><b>${esc(u.filename)}</b>
-        <small>${fmtDate(u.uploaded_at)} · ${u.page_count ? `${u.pages_done}/${u.page_count} str.` : ''}
-        ${u.pieces.length ? ' → ' + u.pieces.map(p => `<a href="#/skladba/${p.id}">${esc(p.title || 'Bez názvu')}</a>`).join(', ') : ''}
+        <small>${fmtDate(u.uploaded_at)} · ${u.page_count ? `${u.pages_done}/${u.page_count} ${t('str.')}` : ''}
+        ${u.pieces.length ? ' → ' + u.pieces.map(p => `<a href="#/skladba/${p.id}">${esc(p.title || t('Bez názvu'))}</a>`).join(', ') : ''}
         ${u.error ? `<br><span class="err">${esc(u.error)}</span>` : ''}</small></div>
-        <span class="status ${u.status}">${STATUS[u.status] || u.status}${u.status === 'done' && u.ai_pending ? ' · AI…' : ''}</span></div>`).join('') ||
-      '<div class="li muted">Zatím nic.</div>'}</div>`;
+        <span class="status ${u.status}">${t(STATUS[u.status] || u.status)}${u.status === 'done' && u.ai_pending ? ' · AI…' : ''}</span></div>`).join('') ||
+      `<div class="li muted">${t('Zatím nic.')}</div>`}</div>`;
   if ($('#all-ok')) $('#all-ok').onclick = async () => {
     for (const p of rev.items) await api('/api/pieces/' + p.id, { method: 'PATCH', json: { needs_review: false } });
     refreshBadges(); viewReview();
@@ -542,10 +544,10 @@ async function viewReview() {
 // ------------------------------------------------------------------ sestava
 async function viewSet() {
   const items = getSet();
-  const defName = 'Sestava ' + new Date().toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
+  const defName = t('Sestava') + ' ' + new Date().toLocaleDateString(LOCALE, { day: 'numeric', month: 'numeric' });
   app.innerHTML = `
-    <h1>Sestava</h1>
-    <p class="muted">Poskládej skladby a stránky do pořadí – pak je přehraj na iPadu nebo vytiskni jako jedno PDF.</p>
+    <h1>${t('Sestava')}</h1>
+    <p class="muted">${t('Poskládej skladby a stránky do pořadí – pak je přehraj na iPadu nebo vytiskni jako jedno PDF.')}</p>
     ${items.length ? `
       <div class="list">${items.map((it, i) => `
         <div class="li" data-i="${i}">
@@ -557,11 +559,11 @@ async function viewSet() {
         </div>`).join('')}</div>
       <div style="margin:16px 0"><input type="text" id="set-name" value="${esc(defName)}" style="max-width:320px"></div>
       <div class="row">
-        <button class="btn primary" id="s-play">▶ Hrát sestavu</button>
-        <button class="btn" id="s-pdf">🖨 Tisk / PDF</button>
-        <button class="btn" id="s-off">⤓ Uložit do zařízení</button>
-        <button class="btn danger" id="s-clear">Vyprázdnit</button>
-      </div>` : '<div class="empty">Sestava je prázdná. V detailu skladby klepni na „＋ Do sestavy“.</div>'}`;
+        <button class="btn primary" id="s-play">▶ ${t('Hrát sestavu')}</button>
+        <button class="btn" id="s-pdf">🖨 ${t('Tisk / PDF')}</button>
+        <button class="btn" id="s-off">⤓ ${t('Uložit do zařízení')}</button>
+        <button class="btn danger" id="s-clear">${t('Vyprázdnit')}</button>
+      </div>` : `<div class="empty">${t('Sestava je prázdná. V detailu skladby klepni na „＋ Do sestavy“.')}</div>`}`;
   $$('.li[data-i] button').forEach(b => b.onclick = () => {
     const i = +b.closest('.li').dataset.i; const s = getSet();
     if (b.dataset.a === 'rm') s.splice(i, 1);
@@ -580,34 +582,34 @@ async function viewSet() {
   $('#s-play').onclick = async () => openViewer(await resolvePages(), 0, $('#set-name').value);
   $('#s-off').onclick = async () => saveOffline(await resolvePages());
   $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
-  $('#s-clear').onclick = () => { if (confirm('Vyprázdnit sestavu?')) { saveSet([]); viewSet(); } };
+  $('#s-clear').onclick = () => { if (confirm(t('Vyprázdnit sestavu?'))) { saveSet([]); viewSet(); } };
 }
 
 // ------------------------------------------------------------------ štítky
 async function viewTags() {
   await loadTags();
-  const cats = [...new Set(allTags.map(t => t.category || ''))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, 'cs'));
+  const cats = [...new Set(allTags.map(t => t.category || ''))].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, LANG));
   app.innerHTML = `
-    <h1>Štítky</h1>
-    <p class="muted">Přejmenováním štítku na už existující název se oba štítky sloučí.</p>
+    <h1>${t('Štítky')}</h1>
+    <p class="muted">${t('Přejmenováním štítku na už existující název se oba štítky sloučí.')}</p>
     <datalist id="cats">${cats.filter(Boolean).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-    ${cats.map(c => `<h2>${esc(c || 'Bez kategorie')}</h2><div class="list">${allTags.filter(t => (t.category || '') === c).map(t => `
-      <div class="li tagrow" data-id="${t.id}">
-        <input class="name" type="text" value="${esc(t.name)}">
-        <input class="cat" type="text" list="cats" value="${esc(t.category)}" placeholder="kategorie">
-        <a class="btn small" href="#/" data-filter="${t.id}">${t.count}×</a>
+    ${cats.map(c => `<h2>${esc(c || t('Bez kategorie'))}</h2><div class="list">${allTags.filter(tag => (tag.category || '') === c).map(tag => `
+      <div class="li tagrow" data-id="${tag.id}">
+        <input class="name" type="text" value="${esc(tag.name)}">
+        <input class="cat" type="text" list="cats" value="${esc(tag.category)}" placeholder="${t('kategorie')}">
+        <a class="btn small" href="#/" data-filter="${tag.id}">${tag.count}×</a>
         <button class="btn small danger" data-del>✕</button>
       </div>`).join('')}</div>`).join('')}
-    <h2>Nový štítek</h2>
-    <div class="row"><input type="text" id="nt-name" placeholder="Název" style="max-width:220px">
-      <input type="text" id="nt-cat" list="cats" placeholder="Kategorie" style="max-width:180px">
-      <button class="btn" id="nt-add">Přidat</button></div>`;
+    <h2>${t('Nový štítek')}</h2>
+    <div class="row"><input type="text" id="nt-name" placeholder="${t('Název')}" style="max-width:220px">
+      <input type="text" id="nt-cat" list="cats" placeholder="${t('Kategorie')}" style="max-width:180px">
+      <button class="btn" id="nt-add">${t('Přidat')}</button></div>`;
   $$('.tagrow').forEach(row => {
     const id = row.dataset.id;
-    $('.name', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { name: e.target.value } }); toast('Uloženo'); viewTags(); };
-    $('.cat', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { category: e.target.value } }); toast('Uloženo'); viewTags(); };
+    $('.name', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { name: e.target.value } }); toast(t('Uloženo')); viewTags(); };
+    $('.cat', row).onchange = async e => { await api('/api/tags/' + id, { method: 'PATCH', json: { category: e.target.value } }); toast(t('Uloženo')); viewTags(); };
     $('[data-del]', row).onclick = async () => {
-      if (!confirm(`Smazat štítek „${$('.name', row).value}“? Skladby zůstanou, jen bez tohoto štítku.`)) return;
+      if (!confirm(t('Smazat štítek „{name}“? Skladby zůstanou, jen bez tohoto štítku.', { name: $('.name', row).value }))) return;
       await api('/api/tags/' + id, { method: 'DELETE' }); viewTags();
     };
     $('[data-filter]', row).onclick = () => { lib.tags = new Set([+id]); lib.q = ''; };

@@ -5,6 +5,9 @@
 Domácí archiv not pro klavíristku. Běží na vlastním serveru, ovládá se z iPadu a iPhonu
 jako aplikace (PWA) a zvenku je dostupný jen přes Cloudflare tunel s přihlášením.
 
+Rozhraní je v jazyce zařízení: na českém zařízení česky (Notovník), jinde anglicky (SheetShelf).
+Výchozí štítky a odpovědi AI jsou zatím česky.
+
 📋 **Zadání projektu, stav a plán dalšího vývoje: [ZADANI.md](ZADANI.md)** · 📱 snímky: [docs/ukazka](docs/ukazka/)
 
 ![Knihovna na iPadu](docs/ukazka/1-ipad-knihovna.png)
@@ -208,6 +211,7 @@ Když není nastavené `CF_ACCESS_*` ani `APP_TOKEN`, aplikace běží **bez och
 - `app/tagging.py`: základní štítky podle klíčových slov (koledy, skladatelé…)
 - `app/static/`: aplikace pro iPad/iPhone (PWA, bez frameworku), zobrazení not přes OpenSheetMusicDisplay
 - data: `data/notovnik.db` (SQLite + fulltext), `data/originals/`, `data/pages/`, `data/musicxml/`
+- překlady: `app/static/i18n.js` (klíčem je český text, anglický slovník `EN`)
 - testy: `python -m pytest -q tests` (spouští je i GitHub Actions v Dockeru)
 
 ## Licence

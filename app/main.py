@@ -523,8 +523,11 @@ def sw():
 
 
 @app.get("/manifest.webmanifest")
-def manifest():
-    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+def manifest(request: Request):
+    m = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
+    if not request.headers.get("accept-language", "").lower().startswith("cs"):  # stejně jako LANG v i18n.js
+        m.update(name="SheetShelf", short_name="SheetShelf", description="Home sheet music library", lang="en")
+    return JSONResponse(m, media_type="application/manifest+json")
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

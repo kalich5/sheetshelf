@@ -1,8 +1,8 @@
 // Service worker: aplikace funguje i bez připojení u not, které už byly otevřené / uložené offline.
-const SHELL = 'notovnik-shell-v2';
+const SHELL = 'notovnik-shell-v3';
 const FILES = 'notovnik-files-v1';
 const API = 'notovnik-api-v1';
-const SHELL_URLS = ['/', '/static/app.js', '/static/style.css', '/manifest.webmanifest',
+const SHELL_URLS = ['/', '/static/i18n.js', '/static/app.js', '/static/style.css', '/manifest.webmanifest',
   '/static/icon-180.png', '/static/icon-192.png'];
 
 self.addEventListener('install', e => {

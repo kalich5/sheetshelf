@@ -399,7 +399,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
 | **M7 – Pohodlí** | offline skladby na iPadu (H-07), sestavy na serveru (E-04), řazení (K-07), duplicity (F-09), záloha (E-05), koš (D-08) | ⬜ |
 | **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09), přesun stránek (D-07), filtry tónina/obsazení (K-09) | ⬜ |
-| **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení), hlášky API, výchozí štítky a AI prompt podle jazyka, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | 🟡 (veřejný repozitář a image hotové, překlady zbývají) |
+| **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | 🟡 (repozitář, image a překlad UI hotové; výchozí štítky a AI prompt podle jazyka serveru zbývají) |
 
 ---
 
@@ -417,7 +417,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | `app/ai_check.py` | kontrola Claude API na jedné stránce: `python -m app.ai_check <soubor>` |
 | `app/omr.py` | Audiveris → MusicXML |
 | `app/cfaccess.py` | ověření Cloudflare Access JWT |
-| `app/static/` | PWA: `index.html`, `app.js`, `style.css`, `sw.js`, ikony, `vendor/` (OSMD) |
+| `app/static/` | PWA: `index.html`, `app.js`, `i18n.js` (překlady), `style.css`, `sw.js`, ikony, `vendor/` (OSMD) |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | nasazení |
 | `README.md` / `README.cs.md` | návod pro správce anglicky (hlavní) / česky – udržovat obě verze stejné |
 | `CLAUDE.md` | pokyny pro Clauda (zásady, spuštění, poučení z vývoje) |

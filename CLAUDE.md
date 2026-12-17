@@ -9,6 +9,8 @@ Domácí archiv not pro klavíristku (iPhone + iPad). Kompletní zadání, stav 
 - Po dokončení položky ze zadání přepni její stav v `ZADANI.md` (⬜ → 🟡 → ✅) a doplň README, mění-li se provoz – **vždy obě verze** (`README.md` anglicky, `README.cs.md` česky).
 - Ruční úpravy uživatelky mají vždy přednost před AI (`pieces.user_edited`).
 - Nepřidávej frameworky ani build krok do frontendu (vanilla JS PWA), žádné CDN – vše přibalit do `app/static/vendor/`.
+- Každý nový text v UI piš česky přes `t('…')` a doplň anglický překlad do `EN` v `app/static/i18n.js`
+  (hlídá to `tests/test_preklady.py`, včetně hlášek `HTTPException` v API).
 - Po změně souborů PWA zvyš verzi cache v `app/static/sw.js` (`notovnik-shell-vN`).
 - Změny DB jen přes `MIGRATIONS` / `PRAGMA user_version` v `app/db.py` – existující data se nesmí ztratit.
 - Tajemství nikdy do repozitáře; nová nastavení do `app/config.py` + `.env.example` + tabulka v obou README.
