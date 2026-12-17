@@ -20,7 +20,7 @@ async function api(path, opts = {}) {
   }
   let r;
   try { r = await fetch(path, o); }
-  catch (e) { toast(t('Server není dostupný – jsi online?')); throw e; }
+  catch (e) { if (navigator.onLine) toast(t('Server není dostupný – jsi online?')); throw e; }  // offline to řeší obrazovka V zařízení
   // Cloudflare Access při vypršelém přihlášení přesměruje na svou přihlašovací stránku
   if (r.status === 401 || r.type === 'opaqueredirect') { if (r.type === 'opaqueredirect') me.cloudflare = true, me.password_login = false; showLogin(); throw new Error('Nepřihlášeno'); }
   if (!r.ok) {
@@ -86,6 +86,7 @@ const routes = [
   [/^#\/sestava$/, viewSet, 'set'],
   [/^#\/stitky$/, viewTags, 'tags'],
   [/^#\/kos$/, viewTrash, 'lib'],
+  [/^#\/offline$/, viewOffline, 'lib'],
 ];
 let pollTimer = null;
 function route() {
@@ -95,7 +96,10 @@ function route() {
     const m = h.match(re);
     if (m) {
       $$('.tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
-      fn(...m.slice(1)).catch(err => { if (err.message !== 'Nepřihlášeno') console.error(err); });
+      fn(...m.slice(1)).catch(err => {
+        if (!navigator.onLine && fn !== viewOffline) return viewOffline();  // bez sítě ukázat, co je v zařízení
+        if (err.message !== 'Nepřihlášeno') console.error(err);
+      });
       return;
     }
   }
@@ -139,6 +143,7 @@ async function viewLibrary() {
     <div class="more" id="more"></div>
     <div class="more"><a class="btn small" href="/api/backup.zip" download
       title="${t('PDF všech skladeb, MusicXML a seznam s názvy, štítky a texty')}">⤓ ${t('Záloha celé knihovny (ZIP)')}</a></div>
+    <div class="more" id="off-link"></div>
     <div class="more" id="trash-link"></div>`;
   let timer;
   $('#q').addEventListener('input', e => {
@@ -149,6 +154,8 @@ async function viewLibrary() {
   await loadTags();
   renderTagChips();
   await loadLibrary();
+  const nOff = Object.keys(getOffline()).length;
+  if (nOff && $('#off-link')) $('#off-link').innerHTML = `<a class="btn small" href="#/offline">📴 ${t('V zařízení ({n})', { n: nOff })}</a>`;
   const st = await api('/api/stats');
   if (st.trash && $('#trash-link')) $('#trash-link').innerHTML = `<a class="btn small" href="#/kos">🗑 ${t('Koš ({n})', { n: st.trash })}</a>`;
 }
@@ -263,10 +270,11 @@ async function viewPiece(id) {
   renderTags();
 
   // --- akce
-  $('#a-play').onclick = () => openViewer(pageIds, 0, p.title);
+  const offPiece = [{ id: p.id, title: p.title, pages: pageIds }];
+  $('#a-play').onclick = () => { openViewer(pageIds, 0, p.title); saveOffline(offPiece, true); };  // hraná jde i offline (S8)
   $('#a-set').onclick = () => addToSet({ k: 's' + p.id, label: p.title || t('Bez názvu'), sub: plural(p.pages.length, 'stránka', 'stránky', 'stránek'), thumb: pageIds[0] });
   $('#a-pdf').onclick = () => window.open(`/api/export.pdf?items=s${p.id}&name=${encodeURIComponent(p.title || t('noty'))}`, '_blank');
-  $('#a-offline').onclick = () => saveOffline(pageIds);
+  $('#a-offline').onclick = () => saveOffline(offPiece);
   if ($('#a-ai')) $('#a-ai').onclick = async () => {
     if (!confirm(t('AI znovu přečte všechny stránky a přepíše název, skladatele a navržené štítky. Pokračovat?'))) return;
     await api(`/api/pieces/${id}/ai`, { method: 'POST' });
@@ -363,13 +371,70 @@ async function renderOmr(id, p) {
   }
 }
 
-async function saveOffline(pageIds) {
-  toast(t('Ukládám…'));
+// ------------------------------------------------------------------ offline (H-07)
+// stránky i údaje skladby jdou rovnou do cache, ze které čte service worker (názvy jako v sw.js)
+const OFF_KEY = 'notovnik.offline', OFF_AUTO_MAX = 20;
+const FILES_CACHE = 'notovnik-files-v1', API_CACHE = 'notovnik-api-v1';
+const getOffline = () => JSON.parse(localStorage.getItem(OFF_KEY) || '{}');
+const setOffline = off => localStorage.setItem(OFF_KEY, JSON.stringify(off));
+
+// pieces: [{id, title, pages}] (id chybí u samostatné stránky ze sestavy);
+// auto = naposledy hraná: bez hlášek a drží se jen OFF_AUTO_MAX nejnovějších
+async function saveOffline(pieces, auto = false) {
+  if (!('caches' in window) || (auto && !navigator.onLine)) return;
+  if (!auto) toast(t('Ukládám…'));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});  // ať iOS cache nesmaže
+  const [files, apiCache] = await Promise.all([caches.open(FILES_CACHE), caches.open(API_CACHE)]);
+  const add = (c, u) => c.add(u).then(() => true, () => false);
+  await Promise.all(['/api/me', '/api/tags'].map(u => add(apiCache, u)));  // potřebuje start a detail skladby
+  const off = getOffline();
   let ok = 0;
-  for (const pid of pageIds) {
-    try { const r = await fetch(imgUrl(pid), { credentials: 'same-origin' }); if (r.ok) ok++; } catch (e) { /* nic */ }
+  for (const p of pieces) {
+    for (const pg of p.pages) { if (await add(files, imgUrl(pg))) ok++; await add(files, imgUrl(pg, true)); }
+    if (!p.id) continue;
+    await add(apiCache, '/api/pieces/' + p.id);
+    off[p.id] = { title: p.title, pages: p.pages, at: new Date().toISOString(), auto: auto && (!off[p.id] || off[p.id].auto) };
   }
-  toast(t('Uloženo do zařízení: {n}', { n: plural(ok, 'stránka', 'stránky', 'stránek') }));
+  const autos = Object.entries(off).filter(([, e]) => e.auto).sort((a, b) => b[1].at.localeCompare(a[1].at));
+  for (const [id] of autos.slice(OFF_AUTO_MAX)) await removeOffline(id, off);
+  setOffline(off);
+  if (!auto) toast(t('Uloženo do zařízení: {n}', { n: plural(ok, 'stránka', 'stránky', 'stránek') }));
+}
+
+async function removeOffline(id, off) {
+  const own = !off;
+  off = off || getOffline();
+  const e = off[id];
+  if (!e) return;
+  const [files, apiCache] = await Promise.all([caches.open(FILES_CACHE), caches.open(API_CACHE)]);
+  for (const pg of e.pages) { await files.delete(imgUrl(pg)); await files.delete(imgUrl(pg, true)); }
+  await apiCache.delete('/api/pieces/' + id);
+  delete off[id];
+  if (own) setOffline(off);
+}
+
+async function viewOffline() {
+  const list = Object.entries(getOffline()).sort((a, b) => b[1].at.localeCompare(a[1].at));
+  app.innerHTML = `
+    <a class="back" href="#/">‹ ${t('Zpět')}</a>
+    <h1>${t('V zařízení')}</h1>
+    ${navigator.onLine ? '' : `<div class="info">📴 ${t('Jsi offline – tyhle skladby jdou otevřít i tak.')}</div>`}
+    <p class="muted">${t('Skladby uložené tlačítkem „⤓ Uložit do zařízení“ a naposledy hrané. Jdou otevřít i bez internetu.')}</p>
+    ${list.length ? `<div class="list">${list.map(([id, e]) => `
+      <div class="li" data-oid="${id}">
+        <img src="${imgUrl(e.pages[0], true)}" alt="">
+        <div class="grow" data-a="open" style="cursor:pointer"><b>${esc(e.title || t('Bez názvu'))}</b>
+          <small>${plural(e.pages.length, 'stránka', 'stránky', 'stránek')}${e.auto ? ' · ' + t('naposledy hraná') : ''}</small></div>
+        <button class="btn small" data-a="play" title="${t('Hrát')}">▶</button>
+        <button class="btn small danger" data-a="rm" title="${t('Odebrat ze zařízení')}">✕</button>
+      </div>`).join('')}</div>`
+    : `<div class="empty">${t('Zatím tu nic není. V detailu skladby klepni na „⤓ Uložit do zařízení“.')}</div>`}`;
+  $$('.li[data-oid] [data-a]').forEach(b => b.onclick = async () => {
+    const id = b.closest('.li').dataset.oid, e = getOffline()[id];
+    if (b.dataset.a === 'open') location.hash = '#/skladba/' + id;
+    else if (b.dataset.a === 'play') openViewer(e.pages, 0, e.title);
+    else { await removeOffline(id); toast(t('Odebráno ze zařízení')); viewOffline(); }
+  });
 }
 
 // ------------------------------------------------------------------ prohlížeč (hraní)
@@ -590,16 +655,19 @@ async function viewSet() {
     saveSet(s); viewSet();
   });
   if (!items.length) return;
-  const resolvePages = async () => {
-    const ids = [];
+  const resolve = async () => {
+    const pieces = [];
     for (const it of getSet()) {
-      if (it.k[0] === 'p') ids.push(+it.k.slice(1));
-      else { try { const p = await api('/api/pieces/' + it.k.slice(1)); ids.push(...p.pages.map(x => x.id)); } catch (e) { /* smazaná */ } }
+      if (it.k[0] === 'p') pieces.push({ pages: [+it.k.slice(1)] });
+      else {
+        try { const p = await api('/api/pieces/' + it.k.slice(1)); pieces.push({ id: p.id, title: p.title, pages: p.pages.map(x => x.id) }); }
+        catch (e) { /* smazaná */ }
+      }
     }
-    return ids;
+    return pieces;
   };
-  $('#s-play').onclick = async () => openViewer(await resolvePages(), 0, $('#set-name').value);
-  $('#s-off').onclick = async () => saveOffline(await resolvePages());
+  $('#s-play').onclick = async () => openViewer((await resolve()).flatMap(p => p.pages), 0, $('#set-name').value);
+  $('#s-off').onclick = async () => saveOffline(await resolve());
   $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
   $('#set-name').onchange = () => localStorage.setItem(SET_NAME_KEY, $('#set-name').value);
   $('#s-save').onclick = async () => {

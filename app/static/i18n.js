@@ -179,6 +179,15 @@ const EN = {
   "Nahradit rozpracovanou sestavu sestavou „{name}“?": "Replace the current set list with “{name}”?",
   "Smazat uloženou sestavu „{name}“?": "Delete the saved set list “{name}”?",
 
+  "V zařízení": "On this device",
+  "V zařízení ({n})": "On this device ({n})",
+  "Jsi offline – tyhle skladby jdou otevřít i tak.": "You are offline – these pieces still open.",
+  "Skladby uložené tlačítkem „⤓ Uložit do zařízení“ a naposledy hrané. Jdou otevřít i bez internetu.": "Pieces saved with “⤓ Save to device” and recently played ones. They open without internet too.",
+  "naposledy hraná": "recently played",
+  "Odebrat ze zařízení": "Remove from device",
+  "Odebráno ze zařízení": "Removed from device",
+  "Zatím tu nic není. V detailu skladby klepni na „⤓ Uložit do zařízení“.": "Nothing here yet. In a piece's detail, tap “⤓ Save to device”.",
+
   "Koš": "Trash",
   "Koš ({n})": "Trash ({n})",
   "Smazané skladby tu zůstanou 30 dní, pak se smažou natrvalo. Původní nahrané soubory zůstávají na serveru.": "Deleted pieces stay here for 30 days, then they are deleted for good. The original uploaded files stay on the server.",

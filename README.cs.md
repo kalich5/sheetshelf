@@ -164,6 +164,8 @@ Stejný soubor nahraný podruhé (dokud jsou z něj skladby v knihovně) se pře
 
 Sestava se skládá v zařízení (funguje i offline); **☁ Uložit na server** ji uloží na server, odkud ji otevře iPhone i iPad. Uložené sestavy jsou i v záloze ZIP.
 
+**Offline u klavíru:** **⤓ Uložit do zařízení** (u skladby nebo sestavy) ji nechá v iPadu a 20 naposledy hraných skladeb se ukládá samo. Bez připojení se aplikace otevře na obrazovce **V zařízení** se vším, co jde offline. Aplikace k tomu musí být přidaná na plochu.
+
 Smazaná skladba jde do koše (odkaz dole v Knihovně). 30 dní ji lze vrátit, pak se smaže natrvalo; původní nahraný soubor na serveru zůstává tak jako tak.
 
 Co uživatel upraví ručně (název, štítky, rozdělení), to AI už nepřepíše. Tlačítko
