@@ -509,10 +509,12 @@ async function viewUpload() {
       if (xhr.status === 401) return showLogin();
       if (xhr.status !== 200) { toast(t('Nahrání selhalo ({n})', { n: xhr.status })); $('#go').disabled = false; return; }
       const r = JSON.parse(xhr.responseText);
-      const n = sent - r.skipped.length;  // zprávu skládá klient, aby byla v jazyce zařízení
-      let msg = r.uploads.length === 1 && n > 1 ? t('Nahráno: {n} jako jedna skladba.', { n: plural(n, 'fotka', 'fotky', 'fotek') }) : t('Nahráno souborů: {n}.', { n });
+      const dup = r.duplicates || [];
+      const n = sent - r.skipped.length - dup.length;  // zprávu skládá klient, aby byla v jazyce zařízení
+      let msg = !n ? '' : r.uploads.length === 1 && n > 1 ? t('Nahráno: {n} jako jedna skladba.', { n: plural(n, 'fotka', 'fotky', 'fotek') }) : t('Nahráno souborů: {n}.', { n });
       if (r.skipped.length) msg += ' ' + t('Přeskočeno (nepodporovaný formát): {files}', { files: r.skipped.join(', ') });
-      $('#up-result').innerHTML = `<div class="info">✓ ${esc(msg)} ${t('Server teď vše zpracuje – výsledek najdeš v')} <a href="#/kontrola">${t('Ke kontrole')}</a>.</div>`;
+      if (dup.length) msg += ' ' + t('Už je v knihovně, nenahráno: {files}', { files: dup.map(d => d.file === d.existing ? d.file : `${d.file} (= ${d.existing})`).join(', ') });
+      $('#up-result').innerHTML = `<div class="info">${n ? '✓' : '⚠'} ${esc(msg.trim())}${n ? ` ${t('Server teď vše zpracuje – výsledek najdeš v')} <a href="#/kontrola">${t('Ke kontrole')}</a>.` : ''}</div>`;
       picked.length = 0; renderPicked(); refreshBadges();
     };
     xhr.onerror = () => { prog.hidden = true; $('#go').disabled = false; toast(t('Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.')); };

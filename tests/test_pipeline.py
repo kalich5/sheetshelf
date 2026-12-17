@@ -140,7 +140,7 @@ def test_vypadek_ai(client):
 
 def test_nepodporovany_soubor_preskocen(client):
     r = client.post("/api/upload", files=[("files", ("virus.exe", b"MZ", "application/octet-stream"))])
-    assert r.status_code == 200 and r.json() == {"uploads": [], "skipped": ["virus.exe"],
+    assert r.status_code == 200 and r.json() == {"uploads": [], "skipped": ["virus.exe"], "duplicates": [],
                                                  "zprava": "Nahráno souborů: 0. Přeskočeno (nepodporovaný formát): virus.exe"}
 
 
@@ -189,3 +189,20 @@ def test_razeni(client):
     assert order("new") == [c, b, a]  # stejný čas nahrání → novější id první
     r = client.get("/api/pieces", params={"sort": "title", "limit": 1, "offset": 1}).json()
     assert len(r["items"]) == 1 and r["total"] >= 3
+
+
+def test_duplicita(client):
+    """F-09: stejný soubor podruhé nenahrát; po smazání skladeb ho jde nahrát znovu."""
+    data = make_pdf([("Duplicitní píseň", "jen jednou")])
+    uid = upload(client, "dup.pdf", data)
+    wait_done(client, uid)
+    r = client.post("/api/upload", files=[("files", ("kopie.pdf", data, "application/pdf")),
+                                          ("files", ("jina.pdf", make_pdf([("Jiná", "x")]), "application/pdf"))]).json()
+    assert r["duplicates"] == [{"file": "kopie.pdf", "existing": "dup.pdf"}] and len(r["uploads"]) == 1
+    assert "Už je v knihovně" in r["zprava"]
+    wait_done(client, r["uploads"][0])
+    for p in pieces_of(client, uid):
+        client.delete(f"/api/pieces/{p['id']}")
+    again = client.post("/api/upload", files=[("files", ("dup.pdf", data, "application/pdf"))]).json()
+    assert again["duplicates"] == [] and len(again["uploads"]) == 1
+    wait_done(client, again["uploads"][0])

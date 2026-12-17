@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from . import ai, cfaccess, config, omr, processing
 from .tagging import norm
-from .db import (add_piece_tag, cleanup_empty_pieces, db, get_or_create_tag, init_db, now,
+from .db import (add_piece_tag, cleanup_empty_pieces, db, file_sha256, get_or_create_tag, init_db, now,
                  piece_tag_names, reindex_piece)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -96,6 +96,22 @@ async def upload(files: list[UploadFile] = File(...), tags: str = Form(""), spli
     tag_list = [t.strip() for t in re.split(r"[,;\n]", tags) if t.strip()]
     good = [f for f in files if Path(f.filename or "x.pdf").suffix.lower() in ALLOWED]
     skipped = [f.filename for f in files if f not in good]
+    # F-09: stejný soubor podruhé nenahrávat (pokud z něj v knihovně ještě něco je nebo se zpracovává)
+    with db() as con:
+        known = {h: r["filename"] for r in con.execute(
+            "SELECT filename, hashes FROM uploads u WHERE status IN ('receiving', 'queued', 'processing') "
+            "OR EXISTS (SELECT 1 FROM pieces WHERE upload_id = u.id)") for h in json.loads(r["hashes"] or "[]")}
+    hashes, duplicates, kept = {}, [], []
+    for f in good:
+        h = file_sha256(f.file)
+        f.file.seek(0)
+        if h in known:
+            duplicates.append({"file": f.filename, "existing": known[h]})
+        else:
+            known[h] = f.filename
+            hashes[f.filename, id(f)] = h
+            kept.append(f)
+    good = kept
     all_images = all(Path(f.filename or "").suffix.lower() in processing.IMAGE_EXT for f in good)
     do_merge = len(good) > 1 and (merge == "1" or (merge == "auto" and all_images))
     groups = [good] if do_merge else [[f] for f in good]
@@ -117,8 +133,8 @@ async def upload(files: list[UploadFile] = File(...), tags: str = Form(""), spli
                 shutil.copyfileobj(f.file, out, 1024 * 1024)
             stored.append(sn)
         with db() as con:
-            con.execute("UPDATE uploads SET stored_name = ?, files = ?, status = 'queued' WHERE id = ?",
-                        (stored[0], json.dumps(stored), uid))
+            con.execute("UPDATE uploads SET stored_name = ?, files = ?, hashes = ?, status = 'queued' WHERE id = ?",
+                        (stored[0], json.dumps(stored), json.dumps([hashes[f.filename, id(f)] for f in group]), uid))
         ids.append(uid)
     processing.wake()
     n = sum(len(g) for g in groups)
@@ -126,7 +142,9 @@ async def upload(files: list[UploadFile] = File(...), tags: str = Form(""), spli
     msg = (f"Nahráno: {n} {fotek} jako jedna skladba." if do_merge else f"Nahráno souborů: {n}.")
     if skipped:
         msg += f" Přeskočeno (nepodporovaný formát): {', '.join(skipped)}"
-    return {"uploads": ids, "skipped": skipped, "zprava": msg}
+    if duplicates:
+        msg += f" Už je v knihovně, nenahráno: {', '.join(d['file'] for d in duplicates)}"
+    return {"uploads": ids, "skipped": skipped, "duplicates": duplicates, "zprava": msg}
 
 
 @app.get("/api/uploads", dependencies=[Depends(auth)])

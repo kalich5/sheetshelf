@@ -167,6 +167,8 @@ docker exec ollama ollama pull qwen2.5vl:7b
 ```
 and in `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
+If the very same file is uploaded again while pieces from it are still in the library, it is skipped and the app says so.
+
 Whatever the user edits by hand (title, tags, splitting), the AI never overwrites. The
 **🤖 Recognise again** button on a piece's detail page lets the AI go over the piece once more.
 

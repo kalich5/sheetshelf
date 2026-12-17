@@ -160,6 +160,8 @@ docker exec ollama ollama pull qwen2.5vl:7b
 ```
 a v `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
+Stejný soubor nahraný podruhé (dokud jsou z něj skladby v knihovně) se přeskočí a aplikace na to upozorní.
+
 Co uživatel upraví ručně (název, štítky, rozdělení), to AI už nepřepíše. Tlačítko
 **🤖 Rozpoznat znovu** v detailu skladby nechá AI projít skladbu znovu.
 

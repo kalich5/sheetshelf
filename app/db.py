@@ -1,10 +1,11 @@
+import hashlib
 import json
 import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from .config import DB_PATH
+from .config import DB_PATH, ORIGINALS
 from .tagging import category_name, tag_name
 
 SCHEMA = """
@@ -108,7 +109,15 @@ MIGRATIONS = [
     ("pieces", "omr_status", "TEXT DEFAULT 'pending'"),   # pending | running | done | error | off
     ("pieces", "omr_error", "TEXT"),
     ("pieces", "lyrics", "TEXT DEFAULT ''"),
+    ("uploads", "hashes", "TEXT DEFAULT '[]'"),           # SHA-256 nahraných souborů (detekce duplicit)
 ]
+
+
+def file_sha256(fileobj):
+    h = hashlib.sha256()
+    while chunk := fileobj.read(1024 * 1024):
+        h.update(chunk)
+    return h.hexdigest()
 
 
 def init_db():
@@ -125,6 +134,17 @@ def init_db():
             for (pid,) in con.execute("SELECT id FROM pieces").fetchall():
                 reindex_piece(con, pid)
             con.execute("PRAGMA user_version = 1")
+        # verze 2: otisky souborů nahraných před detekcí duplicit
+        if con.execute("PRAGMA user_version").fetchone()[0] < 2:
+            for r in con.execute("SELECT id, files, stored_name FROM uploads").fetchall():
+                names = json.loads(r["files"] or "[]") or [r["stored_name"]]
+                hashes = []
+                for n in names:
+                    if n and (ORIGINALS / n).is_file():
+                        with open(ORIGINALS / n, "rb") as fh:
+                            hashes.append(file_sha256(fh))
+                con.execute("UPDATE uploads SET hashes = ? WHERE id = ?", (json.dumps(hashes), r["id"]))
+            con.execute("PRAGMA user_version = 2")
 
 
 def get_or_create_tag(con, name, category=""):

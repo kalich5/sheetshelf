@@ -137,6 +137,7 @@ const EN = {
   "Nahráno: {n} jako jedna skladba.": "Uploaded: {n} as one piece.",
   "Nahráno souborů: {n}.": "Files uploaded: {n}.",
   "Přeskočeno (nepodporovaný formát): {files}": "Skipped (unsupported format): {files}",
+  "Už je v knihovně, nenahráno: {files}": "Already in the library, not uploaded: {files}",
   "Server teď vše zpracuje – výsledek najdeš v": "The server will now process everything – you'll find the result in",
   "Nahrání selhalo – je server dostupný? Případně obnov stránku a přihlas se znovu.": "Upload failed – is the server reachable? If needed, reload the page and sign in again.",
 
