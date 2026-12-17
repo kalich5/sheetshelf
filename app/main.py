@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import ai, cfaccess, config, omr, processing
+from .tagging import norm
 from .db import (add_piece_tag, cleanup_empty_pieces, db, get_or_create_tag, init_db, now,
                  piece_tag_names, reindex_piece)
 
@@ -192,7 +193,8 @@ def _summary(con, row, snippet=None):
 
 
 @app.get("/api/pieces", dependencies=[Depends(auth)])
-def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0):
+def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0, sort: str = "new"):
+    """sort: new (naposledy nahrané), title, composer; při hledání se řadí podle shody."""
     tag_ids = [int(t) for t in tags.split(",") if t.strip().isdigit()]
     with db() as con:
         where, args = [], []
@@ -217,9 +219,19 @@ def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, o
             total = len(ids)
             items = [_summary(con, rows[i], snippets[i]) for i in ids[offset:offset + limit]]
         else:
-            total = con.execute(f"SELECT COUNT(*) FROM pieces{wsql}", args).fetchone()[0]
-            rows = con.execute(f"SELECT * FROM pieces{wsql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                               args + [limit, offset]).fetchall()
+            if sort in ("title", "composer"):
+                # řazení v Pythonu bez diakritiky (SQLite neumí české řazení);
+                # shortcut: „ch“ se řadí pod c, ne za h – stačí, dokud to nebude vadit
+                rows = con.execute(f"SELECT * FROM pieces{wsql}", args).fetchall()
+                by_title = lambda r: (not r["title"].strip(), norm(r["title"]))  # bez názvu na konec
+                key = by_title if sort == "title" else lambda r: (not r["composer"].strip(), norm(r["composer"]), *by_title(r))
+                rows = sorted(rows, key=key)
+                total = len(rows)
+                rows = rows[offset:offset + limit]
+            else:
+                total = con.execute(f"SELECT COUNT(*) FROM pieces{wsql}", args).fetchone()[0]
+                rows = con.execute(f"SELECT * FROM pieces{wsql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                                   args + [limit, offset]).fetchall()
             items = [_summary(con, r) for r in rows]
     return {"total": total, "items": items}
 

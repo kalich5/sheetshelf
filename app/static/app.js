@@ -117,7 +117,7 @@ function cardHtml(p) {
 }
 
 // ------------------------------------------------------------------ knihovna
-const lib = { q: '', tags: new Set(), review: false, items: [], total: 0 };
+const lib = { q: '', tags: new Set(), review: false, items: [], total: 0, sort: localStorage.getItem('notovnik.sort') || 'new' };
 
 async function viewLibrary() {
   app.innerHTML = `
@@ -127,6 +127,10 @@ async function viewLibrary() {
     <div class="chips" id="tagchips"></div>
     <div class="row" style="justify-content:space-between;margin:4px 0 12px">
       <small id="count"></small>
+      <select id="sort" style="width:auto;padding:6px 10px" aria-label="${t('Řazení')}">
+        ${[['new', t('Naposledy nahrané')], ['title', t('Podle názvu')], ['composer', t('Podle skladatele')]].map(([v, l]) =>
+          `<option value="${v}" ${lib.sort === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
     </div>
     <div class="grid" id="results"></div>
     <div class="more" id="more"></div>
@@ -137,6 +141,7 @@ async function viewLibrary() {
     clearTimeout(timer);
     timer = setTimeout(() => { lib.q = e.target.value; loadLibrary(); }, 250);
   });
+  $('#sort').onchange = e => { lib.sort = e.target.value; localStorage.setItem('notovnik.sort', lib.sort); loadLibrary(); };
   await loadTags();
   renderTagChips();
   await loadLibrary();
@@ -154,7 +159,7 @@ function renderTagChips() {
 }
 
 async function loadLibrary(append = false) {
-  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), limit: 60, offset: append ? lib.items.length : 0 });
+  const params = new URLSearchParams({ q: lib.q, tags: [...lib.tags].join(','), sort: lib.sort, limit: 60, offset: append ? lib.items.length : 0 });
   const res = await api('/api/pieces?' + params);
   lib.items = append ? lib.items.concat(res.items) : res.items;
   lib.total = res.total;
@@ -163,6 +168,7 @@ async function loadLibrary(append = false) {
   box.innerHTML = lib.items.map(cardHtml).join('') ||
     `<div class="empty" style="grid-column:1/-1">${lib.q || lib.tags.size ? t('Nic nenalezeno.') : t('Zatím tu nic není. Začni tím, že nahraješ noty. ♫')}</div>`;
   $('#count').textContent = lib.total ? plural(lib.total, 'skladba', 'skladby', 'skladeb') : '';
+  $('#sort').disabled = !!lib.q;  // při hledání se řadí podle shody
   $('#more').innerHTML = lib.items.length < lib.total ? `<button class="btn">${t('Načíst další')}</button>` : '';
   const mb = $('#more button'); if (mb) mb.onclick = () => loadLibrary(true);
 }

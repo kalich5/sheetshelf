@@ -169,3 +169,23 @@ def test_fotka_ocr(client):
     assert d["pages"][0]["ocr_status"] == "done"
     assert "andilku" in d["pages"][0]["ocr_text"].lower().replace("í", "i")
     assert any(h["id"] == p["id"] for h in client.get("/api/pieces", params={"q": "spinkej"}).json()["items"])
+
+
+def test_razeni(client):
+    """K-07: podle názvu (bez ohledu na diakritiku), podle skladatele, bez názvu na konec."""
+    uid = upload(client, "razeni.pdf", make_pdf([("A", "a"), ("B", "b"), ("C", "c")]), split="each")
+    wait_done(client, uid)
+    a, b, c = sorted(p["id"] for p in pieces_of(client, uid))
+    client.patch(f"/api/pieces/{a}", json={"title": "Žabí píseň", "composer": "Bach"})
+    client.patch(f"/api/pieces/{b}", json={"title": "", "composer": ""})  # bez názvu i skladatele
+    client.patch(f"/api/pieces/{c}", json={"title": "Ave verum", "composer": "Schubert"})
+
+    def order(sort):
+        items = client.get("/api/pieces", params={"sort": sort, "limit": 500}).json()["items"]
+        return [i["id"] for i in items if i["id"] in (a, b, c)]
+
+    assert order("title") == [c, a, b]
+    assert order("composer") == [a, c, b]
+    assert order("new") == [c, b, a]  # stejný čas nahrání → novější id první
+    r = client.get("/api/pieces", params={"sort": "title", "limit": 1, "offset": 1}).json()
+    assert len(r["items"]) == 1 and r["total"] >= 3

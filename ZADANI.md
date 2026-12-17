@@ -133,7 +133,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | K-04 | Filtrování podle štítků (kombinace více štítků = průnik), u štítku počet skladeb | M | ✅ |
 | K-05 | Výchozí sada štítků (kap. 7.2), správa štítků: přidat, přejmenovat, sloučit, smazat, kategorie | M | ✅ |
 | K-06 | U každé skladby: datum nahrání, z jakého souboru a které stránky pochází | M | ✅ |
-| K-07 | Řazení: naposledy nahrané, podle názvu, podle skladatele | S | 🟡 (jen naposledy nahrané) |
+| K-07 | Řazení: naposledy nahrané, podle názvu, podle skladatele | S | ✅ (volba v Knihovně, pamatuje se v zařízení; „ch“ se řadí pod c) |
 | K-08 | Oblíbené / naposledy hrané | C | ⬜ |
 | K-09 | Hledání podle tóniny, obsazení, druhu (strukturovaná pole z AI) | C | 🟡 (jen fulltextem) |
 
@@ -397,7 +397,7 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | **M4 – Bezpečnost a nasazení** | Cloudflare Tunnel + Access JWT, service token, README pro správce | ✅ (neověřeno na reálném Cloudflare) |
 | **M5 – Digitální noty** | Audiveris → MusicXML, zobrazení a stažení | ✅ |
 | **M6 – Ostrý provoz** | nasazení na domácí server, test na reálných notách uživatelky (100+ stran: sborníky, fotky, ručně psané), ladění promptu a prahů, měření ceny AI | 🟡 (otázky zodpovězeny, automatické testy + CI; nasazení a reálné noty zbývají) |
-| **M7 – Pohodlí** | offline skladby na iPadu (H-07), sestavy na serveru (E-04), řazení (K-07), duplicity (F-09), záloha (E-05) ✅, koš (D-08) | 🟡 |
+| **M7 – Pohodlí** | offline skladby na iPadu (H-07), sestavy na serveru (E-04), řazení (K-07) ✅, duplicity (F-09), záloha (E-05) ✅, koš (D-08) | 🟡 |
 | **M8 – Nadstavba** | poznámky přes noty (H-08), půlstránkové listování (H-09), přesun stránek (D-07), filtry tónina/obsazení (K-09) | ⬜ |
 | **M9 – Pro ostatní** | veřejný repozitář **SheetShelf** (`kalich5/sheetshelf`; v české verzi všude **Notovník**), anglické README (+ české) ✅, překlady UI (`cs`/`en`, jazyk podle zařízení) ✅, hlášky API ✅, výchozí štítky a AI prompt podle jazyka (`CONTENT_LANG`) ✅, image v ghcr.io; až po M6; noty a data zůstávají soukromé jen na serveru (`data/`, mimo git) | ✅ (anglický AI prompt neověřen proti skutečnému API) |
 
