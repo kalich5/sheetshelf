@@ -154,6 +154,13 @@ a v `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 Co uživatel upraví ručně (název, štítky, rozdělení), to AI už nepřepíše. Tlačítko
 **🤖 Rozpoznat znovu** v detailu skladby nechá AI projít skladbu znovu.
 
+**Kontrola Claude API** (před ostrým provozem, po změně klíče nebo modelu): pošle jednu stránku
+stejně jako aplikace, nic neuloží a vypíše výsledek, model, tokeny a orientační cenu.
+```bash
+docker compose exec notovnik /venv/bin/python -m app.ai_check /data/originals/<soubor.pdf> --strana 1
+```
+Cenu každého volání píše i log (`docker compose logs notovnik | grep Claude`).
+
 ---
 
 ## 5. Digitální noty (MusicXML)

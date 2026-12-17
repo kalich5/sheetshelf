@@ -311,7 +311,8 @@ Výstup: **striktní JSON schéma** (structured output):
 - Chyba API → opakovat s odstupem (zatím jen vestavěné opakování SDK), po vyčerpání `ai_status=error`
   a ukázat ve stavu; aplikace funguje dál. Ručně jde spustit *Rozpoznat znovu*. ⬜ automatické pozdější
   doběhnutí chybných stránek.
-- Logovat spotřebu tokenů; orientační cena za stránku v README.
+- Logovat spotřebu tokenů a orientační cenu (`ai.PRICES`) u každého volání ✅; kontrola jedné stránky
+  `python -m app.ai_check <soubor>` vypíše výsledek, tokeny a cenu ✅. Reálná cena za stránku → doplnit po M6.
 - **Soukromí:** do AI odchází jen obrázek stránky a OCR text, nic dalšího. Kdo nechce, použije Ollama.
 
 ---
@@ -412,7 +413,8 @@ Všechny `/api` a `/files` cesty vyžadují ověření (kap. 10).
 | `app/processing.py` | pipeline nahrání: PDF/fotky → stránky, OCR, textová vrstva, dělení, export PDF |
 | `app/photo.py` | vyčištění fotek (OpenCV) |
 | `app/tagging.py` | pravidlové štítky a odhad názvu bez AI |
-| `app/ai.py` | rozpoznání přes Claude / Ollama, JSON schéma, prompt, přeskupení skladeb |
+| `app/ai.py` | rozpoznání přes Claude / Ollama, JSON schéma, prompt, přeskupení skladeb, cena volání |
+| `app/ai_check.py` | kontrola Claude API na jedné stránce: `python -m app.ai_check <soubor>` |
 | `app/omr.py` | Audiveris → MusicXML |
 | `app/cfaccess.py` | ověření Cloudflare Access JWT |
 | `app/static/` | PWA: `index.html`, `app.js`, `style.css`, `sw.js`, ikony, `vendor/` (OSMD) |
@@ -464,8 +466,10 @@ syntetické fotky, Audiveris v kontejneru, UI v Playwright na iPad Pro 11 a iPho
 1. **Reálné noty:** hodně PDF, ale i hodně papírových not k převodu → v M6 ladit hlavně fotky
    (Z-02) a dělení sborníků (Z-06).
 2. **Bluetooth pedál:** zatím nemá; stávající mapování (šipky, PageUp/Down, mezerník) stačí.
-3. **AI:** rozhodne se později. Pozn.: předplatné Claude Max/Pro **nezahrnuje API** – aplikace
-   potřebuje klíč z console.anthropic.com (placeno za tokeny), jinak Ollama nebo `off`.
+3. **AI:** rozhodne se později. Aplikace potřebuje API klíč organizace v Claude Console
+   (console.anthropic.com, placeno za tokeny), jinak Ollama nebo `off`. Předplatné **Max** obsahuje
+   měsíční API kredity, které se uplatní na claude.ai pro organizaci v Console; **Pro** API kredity nemá.
+   Ověření jedné stránky a cena: `python -m app.ai_check <soubor>`.
 4. **Latina:** není potřeba, texty jsou česky, anglicky, německy (stačí `ces+eng+deu`).
 5. **Tisk:** AirPrint z iPadu i doma na tiskárnu → tiskárna **Epson WorkForce WF-7840** umí AirPrint, takže iPad/iPhone na ni tiskne přímo;
    tisk ze serveru (E-06) není potřeba.

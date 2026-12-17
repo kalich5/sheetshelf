@@ -94,7 +94,11 @@ def wake():
 
 
 def _image(page_id, max_side):
-    img = Image.open(config.PAGES / f"{page_id}.jpg")
+    return encode_image(Image.open(config.PAGES / f"{page_id}.jpg"), max_side)
+
+
+def encode_image(img, max_side):
+    """Zmenší obrázek a vrátí ho jako base64 JPEG pro AI."""
     img.thumbnail((max_side, max_side))
     buf = io.BytesIO()
     img.convert("RGB").save(buf, "JPEG", quality=88)
@@ -119,6 +123,16 @@ def _ollama(prompt, image_b64):
 
 
 _claude_client = None
+last_call = None  # tokeny a cena posledního volání Claude (pro kontrolu `python -m app.ai_check`)
+# USD za 1M tokenů (vstup, výstup) – orientačně, ceník: platform.claude.com/docs (Pricing)
+PRICES = {"claude-opus-5-5": (4, 20), "claude-opus-5": (5, 25), "claude-opus-4-8": (5, 25),
+          "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.1, 0.5)}
+
+
+def cost_usd(model, input_tokens, output_tokens):
+    """Orientační cena volání v USD (výstup zahrnuje i přemýšlení modelu); neznámý model → None."""
+    p = PRICES.get(model)
+    return (input_tokens * p[0] + output_tokens * p[1]) / 1e6 if p else None
 
 
 def _claude(prompt, image_b64):
@@ -146,7 +160,11 @@ def _claude(prompt, image_b64):
     if response.stop_reason == "max_tokens":
         raise RuntimeError("Odpověď byla useknutá (max_tokens)")
     u = response.usage
-    log.info("Claude (%s): vstup %s, výstup %s tokenů", response.model, u.input_tokens, u.output_tokens)
+    global last_call
+    last_call = {"model": response.model, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+                 "usd": cost_usd(response.model, u.input_tokens, u.output_tokens)}
+    cena = f", cca {last_call['usd']:.4f} USD" if last_call["usd"] is not None else ""
+    log.info("Claude (%s): vstup %s, výstup %s tokenů%s", response.model, u.input_tokens, u.output_tokens, cena)
     text = next(b.text for b in response.content if b.type == "text")
     return json.loads(text)
 
