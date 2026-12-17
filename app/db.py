@@ -110,6 +110,7 @@ MIGRATIONS = [
     ("pieces", "omr_error", "TEXT"),
     ("pieces", "lyrics", "TEXT DEFAULT ''"),
     ("uploads", "hashes", "TEXT DEFAULT '[]'"),           # SHA-256 nahraných souborů (detekce duplicit)
+    ("pieces", "deleted_at", "TEXT"),                      # v koši od (D-08); NULL = v knihovně
 ]
 
 

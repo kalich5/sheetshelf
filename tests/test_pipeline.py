@@ -1,6 +1,7 @@
 """Nahrání → stránky → OCR → skladby → hledání, úpravy, export a použití výsledků AI."""
 import io
 import shutil
+import time
 
 import pymupdf as fitz
 import pytest
@@ -97,8 +98,19 @@ def test_rozdelit_spojit_upravit_export(client):
     with fitz.open(stream=pdf.content) as d:
         assert len(d) == 4  # skladba (3 strany) + jedna stránka navíc
 
+    # D-08: smazání jde do koše, dá se obnovit; natrvalo až forever=1
+    listed = lambda **kw: [i["id"] for i in client.get("/api/pieces", params={"limit": 500, **kw}).json()["items"]]
     assert client.delete(f"/api/pieces/{p['id']}").status_code == 200
+    assert client.get(f"/api/pieces/{p['id']}").json()["deleted_at"]
+    assert p["id"] not in listed() and p["id"] in listed(trash=1)
+    assert client.get("/api/stats").json()["trash"] >= 1
+    assert client.post(f"/api/pieces/{p['id']}/restore").status_code == 200
+    assert p["id"] in listed() and p["id"] not in listed(trash=1)
+    client.delete(f"/api/pieces/{p['id']}")
+    assert client.delete(f"/api/pieces/{p['id']}", params={"forever": 1}).status_code == 200
     assert client.get(f"/api/pieces/{p['id']}").status_code == 404
+    for pg in pages:
+        assert client.get(f"/files/page/{pg}.jpg").status_code == 404
 
 
 def test_ai_rozdeli_skladbu_a_doplni_udaje(client):
@@ -206,3 +218,39 @@ def test_duplicita(client):
     again = client.post("/api/upload", files=[("files", ("dup.pdf", data, "application/pdf"))]).json()
     assert again["duplicates"] == [] and len(again["uploads"]) == 1
     wait_done(client, again["uploads"][0])
+
+
+def db_rows(sql, *args):
+    from app.db import db
+    with db() as con:
+        return con.execute(sql, args).fetchall()
+
+
+def test_kos_po_30_dnech_a_vysypani(client):
+    """D-08: po 30 dnech se koš sám vysype, AI v koši nepočítá, Vysypat koš smaže vše."""
+    from app import main
+    from app.db import db
+    uid = upload(client, "kos.pdf", make_pdf([("Do koše", "a"), ("Taky", "b")]), split="each")
+    wait_done(client, uid)
+    old, new = sorted(p["id"] for p in pieces_of(client, uid))
+    for pid in (old, new):
+        client.delete(f"/api/pieces/{pid}")
+    with db() as con:
+        con.execute("UPDATE pieces SET deleted_at = '2020-01-01T00:00:00+00:00' WHERE id = ?", (old,))
+        con.execute("UPDATE pages SET ai_status = 'pending' WHERE piece_id = ?", (new,))  # jako by AI ještě běžela
+        con.execute("UPDATE pages SET ai_status = 'trash' WHERE piece_id = ?", (new,))
+    client.get("/api/stats")  # údržba koše běží i při načtení přehledu
+    assert client.get(f"/api/pieces/{old}").status_code == 404
+    assert client.get(f"/api/pieces/{new}").status_code == 200
+    ai_status = lambda: {r[0] for r in db_rows("SELECT ai_status FROM pages WHERE piece_id = ?", new)}
+    from app import ai
+    ai.wake()
+    time.sleep(1)
+    assert ai_status() == {"trash"}  # v koši AI stránku nezpracuje
+    client.post(f"/api/pieces/{new}/restore")
+    wait_done(client, uid)
+    assert ai_status() == {"done"}  # po obnovení AI pokračuje
+    client.delete(f"/api/pieces/{new}")
+    assert client.delete("/api/trash").status_code == 200
+    assert client.get(f"/api/pieces/{new}").status_code == 404 and client.get("/api/stats").json()["trash"] == 0
+    assert main.TRASH_DAYS == 30

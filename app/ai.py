@@ -210,7 +210,7 @@ def analyze_page(page_id, ocr_text, tag_names):
 # ------------------------------------------------------------------ použití výsledků
 def apply_upload(con, upload_id):
     """Použije výsledky AI na skladby z jednoho nahrání (jen pokud je uživatel ještě neupravil)."""
-    pieces = con.execute("SELECT * FROM pieces WHERE upload_id = ?", (upload_id,)).fetchall()
+    pieces = con.execute("SELECT * FROM pieces WHERE upload_id = ? AND deleted_at IS NULL", (upload_id,)).fetchall()
     edited = any(p["user_edited"] for p in pieces)
     known = {r["name"].lower(): r["name"] for r in con.execute("SELECT name FROM tags")}
     up = con.execute("SELECT split_mode FROM uploads WHERE id = ?", (upload_id,)).fetchone()
@@ -233,7 +233,7 @@ def apply_upload(con, upload_id):
                 pos = 0
             con.execute("UPDATE pages SET piece_id = ?, position = ? WHERE id = ?", (current, pos, pg["id"]))
             pos += 1
-        pieces = con.execute("SELECT * FROM pieces WHERE upload_id = ?", (upload_id,)).fetchall()
+        pieces = con.execute("SELECT * FROM pieces WHERE upload_id = ? AND deleted_at IS NULL", (upload_id,)).fetchall()
 
     # 2) název, skladatel, poznámky, text písně, štítky
     for piece in pieces:

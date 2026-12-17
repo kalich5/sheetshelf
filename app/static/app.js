@@ -83,6 +83,7 @@ const routes = [
   [/^#\/kontrola$/, viewReview, 'rev'],
   [/^#\/sestava$/, viewSet, 'set'],
   [/^#\/stitky$/, viewTags, 'tags'],
+  [/^#\/kos$/, viewTrash, 'lib'],
 ];
 let pollTimer = null;
 function route() {
@@ -135,7 +136,8 @@ async function viewLibrary() {
     <div class="grid" id="results"></div>
     <div class="more" id="more"></div>
     <div class="more"><a class="btn small" href="/api/backup.zip" download
-      title="${t('PDF všech skladeb, MusicXML a seznam s názvy, štítky a texty')}">⤓ ${t('Záloha celé knihovny (ZIP)')}</a></div>`;
+      title="${t('PDF všech skladeb, MusicXML a seznam s názvy, štítky a texty')}">⤓ ${t('Záloha celé knihovny (ZIP)')}</a></div>
+    <div class="more" id="trash-link"></div>`;
   let timer;
   $('#q').addEventListener('input', e => {
     clearTimeout(timer);
@@ -145,6 +147,8 @@ async function viewLibrary() {
   await loadTags();
   renderTagChips();
   await loadLibrary();
+  const st = await api('/api/stats');
+  if (st.trash && $('#trash-link')) $('#trash-link').innerHTML = `<a class="btn small" href="#/kos">🗑 ${t('Koš ({n})', { n: st.trash })}</a>`;
 }
 
 function renderTagChips() {
@@ -273,8 +277,8 @@ async function viewPiece(id) {
     toast(t('Spojeno')); location.replace('#/skladba/' + prev.id);
   };
   $('#a-del').onclick = async () => {
-    if (!confirm(t('Opravdu smazat „{title}“ ({n} str.)? Původní nahraný soubor zůstane uložený.', { title: p.title, n: p.pages.length }))) return;
-    await api('/api/pieces/' + id, { method: 'DELETE' }); toast(t('Smazáno')); refreshBadges(); history.back();
+    if (!confirm(t('Přesunout „{title}“ do koše? Půjde {n} dní obnovit.', { title: p.title || t('Bez názvu'), n: 30 }))) return;
+    await api('/api/pieces/' + id, { method: 'DELETE' }); toast(t('Přesunuto do koše')); refreshBadges(); history.back();
   };
   $$('.pg img').forEach(img => img.onclick = () => openViewer(pageIds, +img.dataset.i, p.title));
   $$('.pg .tools button').forEach(b => b.onclick = async () => {
@@ -593,6 +597,41 @@ async function viewSet() {
   $('#s-off').onclick = async () => saveOffline(await resolvePages());
   $('#s-pdf').onclick = () => window.open(`/api/export.pdf?items=${getSet().map(x => x.k).join(',')}&name=${encodeURIComponent($('#set-name').value)}`, '_blank');
   $('#s-clear').onclick = () => { if (confirm(t('Vyprázdnit sestavu?'))) { saveSet([]); viewSet(); } };
+}
+
+// ------------------------------------------------------------------ koš (D-08)
+async function viewTrash() {
+  const res = await api('/api/pieces?trash=1&limit=500');
+  if (location.hash !== '#/kos') return;
+  res.items.forEach(p => { p.left = Math.max(0, 30 - Math.floor((Date.now() - new Date(p.deleted_at)) / 864e5)); });
+  app.innerHTML = `
+    <a class="back" href="#/">‹ ${t('Zpět')}</a>
+    <h1>${t('Koš')}</h1>
+    <p class="muted">${t('Smazané skladby tu zůstanou 30 dní, pak se smažou natrvalo. Původní nahrané soubory zůstávají na serveru.')}</p>
+    ${res.items.length ? `<div class="list">${res.items.map(p => `
+      <div class="li" data-id="${p.id}">
+        ${p.first_page ? `<img src="${imgUrl(p.first_page, true)}" alt="">` : ''}
+        <div class="grow"><b>${esc(p.title || t('Bez názvu'))}</b>
+          <small>${plural(p.page_count, 'stránka', 'stránky', 'stránek')} · ${t('smazáno {date}, zbývá {n}', { date: fmtDate(p.deleted_at), n: plural(p.left, 'den', 'dny', 'dní') })}</small></div>
+        <button class="btn small" data-a="restore">↺ ${t('Vrátit z koše')}</button>
+        <button class="btn small danger" data-a="forever" title="${t('Smazat natrvalo')}">✕</button>
+      </div>`).join('')}</div>
+      <div class="row" style="margin-top:16px"><button class="btn danger" id="t-empty">${t('Vysypat koš')}</button></div>`
+    : `<div class="empty">${t('Koš je prázdný.')}</div>`}`;
+  $$('.li[data-id] button').forEach(b => b.onclick = async () => {
+    const id = b.closest('.li').dataset.id;
+    if (b.dataset.a === 'restore') {
+      await api(`/api/pieces/${id}/restore`, { method: 'POST' }); toast(t('Vráceno do knihovny'));
+    } else {
+      if (!confirm(t('Smazat natrvalo? Tohle už nepůjde vrátit.'))) return;
+      await api(`/api/pieces/${id}?forever=1`, { method: 'DELETE' });
+    }
+    refreshBadges(); viewTrash();
+  });
+  if ($('#t-empty')) $('#t-empty').onclick = async () => {
+    if (!confirm(t('Vysypat koš? Všechny skladby v něm se smažou natrvalo.'))) return;
+    await api('/api/trash', { method: 'DELETE' }); viewTrash();
+  };
 }
 
 // ------------------------------------------------------------------ štítky

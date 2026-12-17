@@ -169,6 +169,8 @@ and in `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
 If the very same file is uploaded again while pieces from it are still in the library, it is skipped and the app says so.
 
+Deleting a piece moves it to the trash (link at the bottom of the Library). It can be restored for 30 days, then it is deleted for good; the original uploaded file stays on the server either way.
+
 Whatever the user edits by hand (title, tags, splitting), the AI never overwrites. The
 **🤖 Recognise again** button on a piece's detail page lets the AI go over the piece once more.
 

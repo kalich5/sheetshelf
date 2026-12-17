@@ -76,7 +76,7 @@ def worker():
         with db() as con:
             row = con.execute(
                 "SELECT pc.id FROM pieces pc JOIN uploads u ON u.id = pc.upload_id "
-                f"WHERE pc.omr_status = 'pending' AND u.status = 'done' {ai_cond} ORDER BY pc.id LIMIT 1").fetchone()
+                f"WHERE pc.omr_status = 'pending' AND pc.deleted_at IS NULL AND u.status = 'done' {ai_cond} ORDER BY pc.id LIMIT 1").fetchone()
         if not row:
             _wake.wait(30)
             _wake.clear()

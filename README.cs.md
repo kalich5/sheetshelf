@@ -162,6 +162,8 @@ a v `.env`: `AI_PROVIDER=ollama`, `OLLAMA_URL=http://ollama:11434`.
 
 Stejný soubor nahraný podruhé (dokud jsou z něj skladby v knihovně) se přeskočí a aplikace na to upozorní.
 
+Smazaná skladba jde do koše (odkaz dole v Knihovně). 30 dní ji lze vrátit, pak se smaže natrvalo; původní nahraný soubor na serveru zůstává tak jako tak.
+
 Co uživatel upraví ručně (název, štítky, rozdělení), to AI už nepřepíše. Tlačítko
 **🤖 Rozpoznat znovu** v detailu skladby nechá AI projít skladbu znovu.
 

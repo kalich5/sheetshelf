@@ -5,6 +5,7 @@ import logging
 import re
 import shutil
 import unicodedata
+from datetime import datetime, timedelta, timezone
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -32,6 +33,8 @@ def startup():
     if not config.APP_TOKEN and not cfaccess.enabled():
         logging.warning("Aplikace NENÍ chráněná (není nastaveno CF_ACCESS_* ani APP_TOKEN) – jen pro vývoj!")
     init_db()
+    with db() as con:
+        purge_trash(con)
     processing.start_workers()
 
 
@@ -100,7 +103,7 @@ async def upload(files: list[UploadFile] = File(...), tags: str = Form(""), spli
     with db() as con:
         known = {h: r["filename"] for r in con.execute(
             "SELECT filename, hashes FROM uploads u WHERE status IN ('receiving', 'queued', 'processing') "
-            "OR EXISTS (SELECT 1 FROM pieces WHERE upload_id = u.id)") for h in json.loads(r["hashes"] or "[]")}
+            "OR EXISTS (SELECT 1 FROM pieces WHERE upload_id = u.id AND deleted_at IS NULL)") for h in json.loads(r["hashes"] or "[]")}
     hashes, duplicates, kept = {}, [], []
     for f in good:
         h = file_sha256(f.file)
@@ -158,7 +161,7 @@ def uploads(limit: int = 30):
             ai_pending = con.execute("SELECT COUNT(*) FROM pages WHERE upload_id = ? AND ai_status = 'pending'",
                                      (u["id"],)).fetchone()[0]
             pieces = [dict(r) for r in con.execute(
-                "SELECT id, title FROM pieces WHERE upload_id = ? ORDER BY id", (u["id"],))]
+                "SELECT id, title FROM pieces WHERE upload_id = ? AND deleted_at IS NULL ORDER BY id", (u["id"],))]
             out.append({**{k: u[k] for k in ("id", "filename", "uploaded_at", "status", "error", "page_count", "source")},
                         "pages_done": done, "ai_pending": ai_pending if ai.provider() else 0, "pieces": pieces})
     return out
@@ -180,14 +183,16 @@ def original(uid: int, i: int = 0):
 @app.get("/api/stats", dependencies=[Depends(auth)])
 def stats():
     with db() as con:
+        purge_trash(con)
         q = lambda sql: con.execute(sql).fetchone()[0]
         return {
-            "review": q("SELECT COUNT(*) FROM pieces WHERE needs_review = 1"),
+            "review": q("SELECT COUNT(*) FROM pieces WHERE needs_review = 1 AND deleted_at IS NULL"),
             "processing": q("SELECT COUNT(*) FROM uploads WHERE status IN ('queued','processing','receiving')"),
             "ai_pending": q("SELECT COUNT(*) FROM pages WHERE ai_status = 'pending'") if ai.provider() else 0,
             "omr_pending": q("SELECT COUNT(*) FROM pieces WHERE omr_status IN ('pending','running')")
             if config.OMR_ENABLED else 0,
-            "pieces": q("SELECT COUNT(*) FROM pieces"),
+            "pieces": q("SELECT COUNT(*) FROM pieces WHERE deleted_at IS NULL"),
+            "trash": q("SELECT COUNT(*) FROM pieces WHERE deleted_at IS NOT NULL"),
             "pages": q("SELECT COUNT(*) FROM pages"),
             "ai": ai.provider(),
             "omr": config.OMR_ENABLED,
@@ -206,16 +211,17 @@ def _summary(con, row, snippet=None):
         "id": row["id"], "title": row["title"], "composer": row["composer"], "created_at": row["created_at"],
         "needs_review": bool(row["needs_review"]), "upload_id": row["upload_id"],
         "page_count": len(pages), "first_page": pages[0]["id"] if pages else None,
-        "tags": piece_tag_names(con, row["id"]), "snippet": snippet,
+        "tags": piece_tag_names(con, row["id"]), "snippet": snippet, "deleted_at": row["deleted_at"],
     }
 
 
 @app.get("/api/pieces", dependencies=[Depends(auth)])
-def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0, sort: str = "new"):
-    """sort: new (naposledy nahrané), title, composer; při hledání se řadí podle shody."""
+def list_pieces(q: str = "", tags: str = "", review: int = 0, limit: int = 60, offset: int = 0, sort: str = "new",
+                trash: int = 0):
+    """sort: new (naposledy nahrané), title, composer; při hledání se řadí podle shody. trash=1: obsah koše."""
     tag_ids = [int(t) for t in tags.split(",") if t.strip().isdigit()]
     with db() as con:
-        where, args = [], []
+        where, args = ["deleted_at IS NOT NULL" if trash else "deleted_at IS NULL"], []
         if tag_ids:
             where.append(f"id IN (SELECT piece_id FROM piece_tags WHERE tag_id IN ({','.join('?' * len(tag_ids))}) "
                          f"GROUP BY piece_id HAVING COUNT(*) = ?)")
@@ -274,7 +280,7 @@ def get_piece(pid: int):
         up = con.execute("SELECT id, filename, uploaded_at, source, files FROM uploads WHERE id = ?",
                          (p["upload_id"],)).fetchone()
         siblings = [dict(r) for r in con.execute(
-            "SELECT id, title FROM pieces WHERE upload_id = ? ORDER BY "
+            "SELECT id, title FROM pieces WHERE upload_id = ? AND deleted_at IS NULL ORDER BY "
             "(SELECT MIN(source_page) FROM pages WHERE piece_id = pieces.id)", (p["upload_id"],))]
     return {**dict(p), "pages": pages, "tags": tags, "upload": dict(up) if up else None, "siblings": siblings,
             "musicxml": omr.files(pid), "omr_enabled": config.OMR_ENABLED, "ai": ai.provider()}
@@ -321,14 +327,53 @@ def _delete_page_files(pid):
         f.unlink(missing_ok=True)
 
 
+TRASH_DAYS = 30
+
+
+def _delete_forever(con, pid):
+    for r in con.execute("SELECT id FROM pages WHERE piece_id = ?", (pid,)).fetchall():
+        _delete_page_files(r["id"])
+    con.execute("DELETE FROM pages WHERE piece_id = ?", (pid,))
+    shutil.rmtree(omr.piece_dir(pid), ignore_errors=True)
+    cleanup_empty_pieces(con)
+
+
+def purge_trash(con):
+    """Skladby v koši déle než TRASH_DAYS smaže natrvalo (původní nahraný soubor zůstává)."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=TRASH_DAYS)).isoformat(timespec="seconds")
+    for (pid,) in con.execute("SELECT id FROM pieces WHERE deleted_at < ?", (cutoff,)).fetchall():
+        _delete_forever(con, pid)
+
+
 @app.delete("/api/pieces/{pid}", dependencies=[Depends(auth)])
-def delete_piece(pid: int):
+def delete_piece(pid: int, forever: int = 0):
+    """Přesune skladbu do koše (D-08); forever=1 smaže natrvalo."""
     with db() as con:
         _piece_or_404(con, pid)
-        for r in con.execute("SELECT id FROM pages WHERE piece_id = ?", (pid,)).fetchall():
-            _delete_page_files(r["id"])
-        con.execute("DELETE FROM pages WHERE piece_id = ?", (pid,))
-        cleanup_empty_pieces(con)
+        if forever:
+            _delete_forever(con, pid)
+        else:
+            con.execute("UPDATE pieces SET deleted_at = ? WHERE id = ?", (now(), pid))
+            # v koši AI nic nepočítá (stojí peníze); po obnovení se pokračuje
+            con.execute("UPDATE pages SET ai_status = 'trash' WHERE piece_id = ? AND ai_status = 'pending'", (pid,))
+    return {"ok": True}
+
+
+@app.post("/api/pieces/{pid}/restore", dependencies=[Depends(auth)])
+def restore_piece(pid: int):
+    with db() as con:
+        _piece_or_404(con, pid)
+        con.execute("UPDATE pieces SET deleted_at = NULL WHERE id = ?", (pid,))
+        con.execute("UPDATE pages SET ai_status = 'pending' WHERE piece_id = ? AND ai_status = 'trash'", (pid,))
+    ai.wake()
+    return {"ok": True}
+
+
+@app.delete("/api/trash", dependencies=[Depends(auth)])
+def empty_trash():
+    with db() as con:
+        for (pid,) in con.execute("SELECT id FROM pieces WHERE deleted_at IS NOT NULL").fetchall():
+            _delete_forever(con, pid)
     return {"ok": True}
 
 
@@ -518,7 +563,7 @@ def backup():
     """Záloha celé knihovny: PDF každé skladby, MusicXML a knihovna.json s metadaty (E-05)."""
     with db() as con:
         pieces = [dict(r) for r in con.execute(
-            "SELECT id, title, composer, notes, lyrics, created_at, upload_id FROM pieces ORDER BY id")]
+            "SELECT id, title, composer, notes, lyrics, created_at, upload_id FROM pieces WHERE deleted_at IS NULL ORDER BY id")]
         for p in pieces:
             p["tags"] = [r[0] for r in con.execute(
                 "SELECT t.name FROM tags t JOIN piece_tags pt ON pt.tag_id = t.id WHERE pt.piece_id = ? ORDER BY t.name",
