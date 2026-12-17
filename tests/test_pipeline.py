@@ -409,3 +409,28 @@ def test_stejna_stranka_v_jinem_souboru(client):
     client.delete(f"/api/pieces/{a}")  # v koši se už nehlásí
     assert client.get(f"/api/pieces/{b2}").json()["same_pages"] == []
     client.post(f"/api/pieces/{a}/restore")
+
+
+def test_historie_uprav(client):
+    """D-08: ruční změna se zapíše, vrácení přes PATCH obnoví hodnotu i štítky; smazaná skladba historii nenechá."""
+    import json
+    uid = upload(client, "historie.pdf", make_pdf([("Puvodni nazev", "a")]), split="one")
+    wait_done(client, uid)
+    pid = pieces_of(client, uid)[0]["id"]
+    old_title = client.get(f"/api/pieces/{pid}").json()["title"]
+    client.patch(f"/api/pieces/{pid}", json={"title": "Nový název", "tags": ["Koledy", "Svatba"]})
+    client.patch(f"/api/pieces/{pid}", json={"tags": ["Svatba"]})
+    hist = client.get(f"/api/pieces/{pid}/history").json()
+    assert all(h["source"] == "user" for h in hist)
+    title = next(h for h in hist if h["field"] == "title")
+    tags = hist[0]  # nejnovější: odebrání štítku Koledy
+    assert title["old_value"] == old_title and title["new_value"] == "Nový název"
+    assert tags["field"] == "tags" and json.loads(tags["old_value"]) == ["Koledy", "Svatba"]
+    n = len(hist)
+    client.patch(f"/api/pieces/{pid}", json={"title": title["old_value"], "tags": json.loads(tags["old_value"])})
+    p = client.get(f"/api/pieces/{pid}").json()
+    assert p["title"] == old_title and sorted(t["name"] for t in p["tags"]) == ["Koledy", "Svatba"]
+    assert len(client.get(f"/api/pieces/{pid}/history").json()) == n + 2  # i vrácení je změna
+    client.delete(f"/api/pieces/{pid}", params={"forever": 1})
+    with db() as con:
+        assert con.execute("SELECT COUNT(*) FROM piece_history WHERE piece_id = ?", (pid,)).fetchone()[0] == 0

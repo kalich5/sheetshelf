@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS piece_tags(
   source TEXT DEFAULT 'user',            -- user | auto | ai
   PRIMARY KEY(piece_id, tag_id)
 );
+CREATE TABLE IF NOT EXISTS piece_history(  -- historie úprav (D-08): co se změnilo a z čeho
+  id INTEGER PRIMARY KEY,
+  piece_id INTEGER NOT NULL,
+  field TEXT NOT NULL,                   -- title | composer | music_key | instrumentation | notes | lyrics | tags
+  old_value TEXT NOT NULL,               -- u tags JSON seznam názvů
+  new_value TEXT NOT NULL,
+  source TEXT NOT NULL,                  -- user | ai
+  changed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS piece_history_piece ON piece_history(piece_id, id);
 CREATE TABLE IF NOT EXISTS annotations(   -- poznámky přes noty (H-08), patří ke stránce
   page_id INTEGER PRIMARY KEY,
   strokes TEXT NOT NULL,                 -- JSON [{c: barva, w: šířka, p: [[x, y]]}], souřadnice 0–1
@@ -255,3 +265,26 @@ def cleanup_empty_pieces(con):
         con.execute("DELETE FROM search_fts WHERE piece_id = ?", (pid,))
         con.execute("DELETE FROM pieces WHERE id = ?", (pid,))
     con.execute("DELETE FROM annotations WHERE page_id NOT IN (SELECT id FROM pages)")
+    con.execute("DELETE FROM piece_history WHERE piece_id NOT IN (SELECT id FROM pieces)")
+
+
+HISTORY_FIELDS = ("title", "composer", "music_key", "instrumentation", "notes", "lyrics")
+HISTORY_KEEP = 200  # záznamů na skladbu
+
+
+def piece_snapshot(con, pid):
+    r = con.execute(f"SELECT {', '.join(HISTORY_FIELDS)} FROM pieces WHERE id = ?", (pid,)).fetchone()
+    snap = {f: r[f] or "" for f in HISTORY_FIELDS} if r else {}
+    snap["tags"] = json.dumps(sorted(piece_tag_names(con, pid)), ensure_ascii=False)
+    return snap
+
+
+def log_changes(con, pid, before, source):
+    """Zapíše do historie pole, která se od snímku `before` změnila (prázdné původní hodnoty ne – není co vracet)."""
+    after = piece_snapshot(con, pid)
+    for field, old in before.items():
+        if old != after.get(field) and old not in ("", "[]"):
+            con.execute("INSERT INTO piece_history(piece_id, field, old_value, new_value, source, changed_at) "
+                        "VALUES(?, ?, ?, ?, ?, ?)", (pid, field, old, after[field], source, now()))
+    con.execute("DELETE FROM piece_history WHERE piece_id = ? AND id NOT IN "
+                "(SELECT id FROM piece_history WHERE piece_id = ? ORDER BY id DESC LIMIT ?)", (pid, pid, HISTORY_KEEP))

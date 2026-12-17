@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from . import ai, cfaccess, config, omr, processing
 from .tagging import norm
 from .db import (add_piece_tag, cleanup_empty_pieces, clean_field, db, file_sha256, get_or_create_tag, init_db, now,
-                 piece_tag_names, reindex_piece)
+                 log_changes, piece_snapshot, piece_tag_names, reindex_piece)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 STATIC = Path(__file__).parent / "static"
@@ -315,6 +315,7 @@ class PiecePatch(BaseModel):
 def patch_piece(pid: int, body: PiecePatch):
     with db() as con:
         _piece_or_404(con, pid)
+        before = piece_snapshot(con, pid)
         edited = False
         for field in ("title", "composer", "notes", "lyrics", "music_key", "instrumentation"):
             v = getattr(body, field)
@@ -337,8 +338,19 @@ def patch_piece(pid: int, body: PiecePatch):
             con.execute("UPDATE pieces SET favorite = ? WHERE id = ?", (int(body.favorite), pid))
         if edited:
             con.execute("UPDATE pieces SET user_edited = 1 WHERE id = ?", (pid,))
+        log_changes(con, pid, before, "user")
         reindex_piece(con, pid)
     return get_piece(pid)
+
+
+@app.get("/api/pieces/{pid}/history", dependencies=[Depends(auth)])
+def piece_history(pid: int):
+    """Historie úprav skladby, nejnovější první (D-08)."""
+    with db() as con:
+        _piece_or_404(con, pid)
+        return [dict(r) for r in con.execute(
+            "SELECT id, field, old_value, new_value, source, changed_at FROM piece_history "
+            "WHERE piece_id = ? ORDER BY id DESC", (pid,))]
 
 
 @app.post("/api/pieces/{pid}/played", dependencies=[Depends(auth)])
@@ -569,8 +581,10 @@ def rerun_ai(pid: int):
         raise HTTPException(400, "AI rozpoznávání není zapnuté")
     with db() as con:
         _piece_or_404(con, pid)
+        before = piece_snapshot(con, pid)
         con.execute("UPDATE pieces SET user_edited = 0 WHERE id = ?", (pid,))
         con.execute("DELETE FROM piece_tags WHERE piece_id = ? AND source = 'ai'", (pid,))
+        log_changes(con, pid, before, "ai")  # štítky odebrané před novým rozpoznáním jdou vrátit
         con.execute("UPDATE pages SET ai_status = 'pending' WHERE piece_id = ?", (pid,))
     ai.wake()
     return {"ok": True}

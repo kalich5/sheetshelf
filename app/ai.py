@@ -17,7 +17,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .db import clean_field, add_piece_tag, dehyphen, db, reindex_piece
+from .db import clean_field, add_piece_tag, dehyphen, db, log_changes, piece_snapshot, reindex_piece
 from .tagging import auto_tags, tag_name
 
 log = logging.getLogger("notovnik.ai")
@@ -239,6 +239,7 @@ def apply_upload(con, upload_id):
     for piece in pieces:
         if piece["user_edited"]:  # co uživatel upravil ručně, AI nepřepisuje
             continue
+        before = piece_snapshot(con, piece["id"])
         pages = con.execute("SELECT * FROM pages WHERE piece_id = ? ORDER BY position", (piece["id"],)).fetchall()
         datas = [json.loads(p["ai_json"] or "{}") for p in pages]
         first = datas[0] if datas else {}
@@ -274,6 +275,7 @@ def apply_upload(con, upload_id):
                     add_piece_tag(con, piece["id"], known[t.lower()], "ai")
         con.execute("UPDATE pieces SET omr_status = CASE WHEN omr_status = 'off' THEN 'off' ELSE 'pending' END "
                     "WHERE id = ?", (piece["id"],))
+        log_changes(con, piece["id"], before, "ai")
         reindex_piece(con, piece["id"])
 
 

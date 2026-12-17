@@ -236,6 +236,7 @@ async function viewPiece(id) {
       <textarea id="f-lyrics" style="min-height:120px;margin-top:8px" placeholder="${t('Text písně – doplní ho AI, nebo ho můžeš napsat/opravit sama')}">${esc(p.lyrics)}</textarea>
     </details>
     <div id="omr"></div>
+    <details id="hist" style="margin-top:10px"><summary>${t('Historie změn')}</summary><div id="hist-list"></div></details>
 
     <h2>${t('Stránky ({n})', { n: p.pages.length })}</h2>
     <div class="pages">${p.pages.map((pg, i) => `
@@ -315,6 +316,7 @@ async function viewPiece(id) {
     toast(t('Rozpoznávám… výsledek se objeví za chvíli')); renderOmr(id, p);
   };
   renderOmr(id, p);
+  $('#hist').addEventListener('toggle', () => { if ($('#hist').open) renderHistory(id); });
   if ($('#a-ok')) $('#a-ok').onclick = async () => { await save({ needs_review: false }); refreshBadges(); $('#a-ok').remove(); };
   if ($('#a-merge')) $('#a-merge').onclick = async () => {
     await api(`/api/pieces/${prev.id}/merge`, { method: 'POST', json: { other_id: p.id } });
@@ -712,6 +714,26 @@ $$('.v-tools button', vEl).forEach(b => b.onclick = () => {
   if (b.dataset.pen) { ann.pen = b.dataset.pen; ann.tool = 'pen'; } else ann.tool = tool;
   $$('.v-tools button', vEl).forEach(x => x.classList.toggle('on', x === b));
 });
+
+// ------------------------------------------------------------------ historie úprav (D-08)
+const histLabel = f => ({ title: t('Název skladby'), composer: t('Skladatel / autor'), music_key: t('Tónina'),
+  instrumentation: t('Obsazení'), notes: t('Poznámky'), lyrics: t('Text písně'), tags: t('Štítky') })[f];
+async function renderHistory(id) {
+  const rows = await api(`/api/pieces/${id}/history`);
+  const show = (f, v) => { const s = f === 'tags' ? JSON.parse(v).join(', ') : v; return esc(s.length > 80 ? s.slice(0, 80) + '…' : s) || '—'; };
+  $('#hist-list').innerHTML = rows.length ? rows.map(h => `<div class="row" style="justify-content:space-between;gap:8px;margin:6px 0;flex-wrap:nowrap">
+      <small>${fmtDate(h.changed_at)} · <b>${histLabel(h.field)}</b> (${h.source === 'ai' ? 'AI' : t('ručně')}):
+        „${show(h.field, h.old_value)}“ → „${show(h.field, h.new_value)}“</small>
+      <button class="btn small" data-h="${h.id}">↶ ${t('Vrátit')}</button></div>`).join('')
+    : `<small>${t('Zatím žádné změny.')}</small>`;
+  $$('[data-h]', $('#hist-list')).forEach(b => b.onclick = async () => {
+    const h = rows.find(r => r.id === +b.dataset.h);
+    await api('/api/pieces/' + id, { method: 'PATCH', json: { [h.field]: h.field === 'tags' ? JSON.parse(h.old_value) : h.old_value } });
+    toast(t('Vráceno'));
+    await viewPiece(id);
+    $('#hist').open = true;
+  });
+}
 
 // ------------------------------------------------------------------ fronta nahrávání bez sítě (F-10)
 // Soubory čekají v IndexedDB zařízení a odešlou se, až bude server dostupný.

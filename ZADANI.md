@@ -148,7 +148,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | D-05 | Digitální noty: zobrazit v prohlížeči, stáhnout `.mxl`, převést znovu | S | ✅ |
 | D-06 | Smazání celé skladby (s potvrzením) | M | ✅ |
 | D-07 | Přesun stránky do jiné skladby | C | ✅ (⇄ u stránky: dřív/později nebo hledání cílové skladby, na její konec) |
-| D-08 | Historie změn / koš (obnovení smazaného do 30 dnů) | C | 🟡 (koš ✅: smazaná skladba jde 30 dní vrátit, pak se smaže sama; historie úprav ⬜) |
+| D-08 | Historie změn / koš (obnovení smazaného do 30 dnů) | C | ✅ (koš: smazaná skladba jde 30 dní vrátit, pak se smaže sama; historie úprav: změny názvu, skladatele, tóniny, obsazení, poznámek, textu a štítků – ruční i od AI – s tlačítkem Vrátit, posledních 200 na skladbu) |
 
 ### 4.5 Hraní z iPadu
 

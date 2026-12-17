@@ -173,7 +173,7 @@ Set lists are put together on the device (works offline); **☁ Save to server**
 
 **Offline at the piano:** **⤓ Save to device** (on a piece or a set list) keeps it on the iPad, and the last 20 played pieces are kept automatically. Without a connection the app opens **On this device** with everything that works offline. The app must be added to the Home Screen for this.
 
-Deleting a piece moves it to the trash (link at the bottom of the Library). It can be restored for 30 days, then it is deleted for good; the original uploaded file stays on the server either way.
+Deleting a piece moves it to the trash (link at the bottom of the Library). It can be restored for 30 days, then it is deleted for good; the original uploaded file stays on the server either way. Each piece also has an **Edit history** (title, composer, key, instrumentation, notes, lyrics, tags – changes by hand and by the AI) where any earlier value can be restored.
 
 Whatever the user edits by hand (title, tags, splitting), the AI never overwrites. The
 **🤖 Recognise again** button on a piece's detail page lets the AI go over the piece once more.

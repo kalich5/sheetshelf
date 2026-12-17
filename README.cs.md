@@ -166,7 +166,7 @@ Sestava se skládá v zařízení (funguje i offline); **☁ Uložit na server**
 
 **Offline u klavíru:** **⤓ Uložit do zařízení** (u skladby nebo sestavy) ji nechá v iPadu a 20 naposledy hraných skladeb se ukládá samo. Bez připojení se aplikace otevře na obrazovce **V zařízení** se vším, co jde offline. Aplikace k tomu musí být přidaná na plochu.
 
-Smazaná skladba jde do koše (odkaz dole v Knihovně). 30 dní ji lze vrátit, pak se smaže natrvalo; původní nahraný soubor na serveru zůstává tak jako tak.
+Smazaná skladba jde do koše (odkaz dole v Knihovně). 30 dní ji lze vrátit, pak se smaže natrvalo; původní nahraný soubor na serveru zůstává tak jako tak. Každá skladba má i **Historii změn** (název, skladatel, tónina, obsazení, poznámky, text, štítky – ruční úpravy i změny od AI), odkud jde dřívější hodnotu vrátit.
 
 Co uživatel upraví ručně (název, štítky, rozdělení), to AI už nepřepíše. Tlačítko
 **🤖 Rozpoznat znovu** v detailu skladby nechá AI projít skladbu znovu.
