@@ -161,7 +161,7 @@ i bez připojení (iPad u známých bez Wi-Fi). *(priorita S)*
 | H-05 | Hraní celé sestavy plynule (skladba za skladbou) | M | ✅ |
 | H-06 | Ostré zobrazení na Retina displeji (rozlišení stránek ≥ 200 DPI) | M | ✅ |
 | H-07 | Offline přístup k vybraným skladbám (S8) | S | ✅ (uložené + 20 naposledy hraných; obrazovka „V zařízení“; ukládání ověřeno v prohlížeči, skutečný iPad bez sítě neověřen) |
-| H-08 | Poznámky / značky přes noty (prstoklad, dýchání) | C | ✅ (✎ v prohlížeči: 3 pera, guma, krok zpět; uložené na serveru u stránky; v tisku PDF zatím nejsou; Apple Pencil neověřen) |
+| H-08 | Poznámky / značky přes noty (prstoklad, dýchání) | C | ✅ (✎ v prohlížeči: 3 pera, guma, krok zpět; uložené na serveru u stránky; jsou i v tisku PDF (ne v záloze PDF ani pro OMR); Apple Pencil neověřen) |
 | H-09 | Režim půl stránky (posun o polovinu, aby šlo číst dopředu) | C | ✅ (tlačítko ½ v prohlížeči, na výšku; pamatuje se v zařízení) |
 
 ### 4.6 Sestava, tisk a export

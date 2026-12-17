@@ -346,6 +346,13 @@ def test_poznamky_pres_noty(client):
     assert next(p for p in meta["pieces"] if p["id"] == pid)["annotations"]["1"][0]["c"] == "#1d4ed8"
     client.put(url, json={"strokes": []})
     assert client.get(url).json() == {"strokes": []}
+    # tisk: červená čára vlevo uprostřed otočené stránky musí v PDF být vlevo uprostřed, ne jinde
+    import pymupdf as fitz
+    client.put(url, json={"strokes": [{"c": "#ff0000", "w": 0.02, "p": [[0.05, 0.5], [0.3, 0.5]]}]})
+    with fitz.open(stream=client.get("/api/export.pdf", params={"items": f"p{page}"}).content) as d:
+        pix = d[0].get_pixmap(dpi=40)
+    red = lambda fx, fy: pix.pixel(int(fx * pix.width), int(fy * pix.height))[:3] == (255, 0, 0)
+    assert pix.width > pix.height and red(0.17, 0.5) and not red(0.83, 0.5) and not red(0.5, 0.17)
     client.put(url, json={"strokes": [stroke]})
     client.delete(f"/api/pages/{page}")
     with db() as con:

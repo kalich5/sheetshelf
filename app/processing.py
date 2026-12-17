@@ -263,16 +263,30 @@ def rotate_page(pid: int, deg: int):
     render_page(pid)
 
 
-def build_export(page_ids):
+def build_export(page_ids, notes=None):
+    """Spojí stránky do PDF; notes = {id stránky: tahy} vkreslí poznámky přes noty (H-08)."""
     out = fitz.open()
     for pid in page_ids:
         p = page_pdf(pid)
         if p.exists():
             with fitz.open(p) as d:
                 out.insert_pdf(d)
+            if notes and notes.get(pid):
+                draw_strokes(out[-1], notes[pid])
     data = out.tobytes(garbage=3, deflate=True)
     out.close()
     return data
+
+
+def draw_strokes(page, strokes):
+    """Tahy mají souřadnice 0–1 vůči zobrazené (otočené) stránce; kreslí se v neotočených souřadnicích PDF."""
+    r, m = page.rect, page.derotation_matrix
+    for s in strokes:
+        pts = [fitz.Point(r.x0 + x * r.width, r.y0 + y * r.height) * m for x, y in s["p"]]
+        if len(pts) == 1:
+            pts.append(pts[0])
+        rgb = tuple(int(s["c"][i:i + 2], 16) / 255 for i in (1, 3, 5))
+        page.draw_polyline(pts, color=rgb, width=s["w"] * r.width, lineCap=1, lineJoin=1)
 
 
 # ---------------------------------------------------------------- vlákna na pozadí

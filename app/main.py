@@ -673,7 +673,10 @@ def export(items: str, name: str = "noty"):
                 page_ids.append(int(it[1:]))
     if not page_ids:
         raise HTTPException(400, "Nic k exportu")
-    data = processing.build_export(page_ids)
+    with db() as con:  # poznámky přes noty patří do tisku
+        notes = {r[0]: json.loads(r[1]) for r in con.execute(
+            f"SELECT page_id, strokes FROM annotations WHERE page_id IN ({','.join('?' * len(page_ids))})", page_ids)}
+    data = processing.build_export(page_ids, notes)
     fname = (name.strip() or "noty") + ".pdf"
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fname)}"})
